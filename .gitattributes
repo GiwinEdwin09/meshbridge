@@ -1,0 +1,3 @@
+# Check out text files with LF everywhere. Generated TypeScript (ts-rs) and the index script
+# write LF, and CI fails on Windows if a CRLF checkout makes them look modified.
+* text=auto eol=lf
