@@ -1,0 +1,21 @@
+[package]
+name = "meshbridge-generator-app"
+description = "meshbridge generator app (Tauri shell around meshbridge-generator-core)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+meshbridge-generator-core.workspace = true
+meshbridge-protocol.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

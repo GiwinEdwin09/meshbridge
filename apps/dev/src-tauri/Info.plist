@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>meshbridge connects to the generator app on your local network to send images and receive 3D models.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_meshbridge._tcp</string>
+  </array>
+</dict>
+</plist>

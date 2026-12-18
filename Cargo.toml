@@ -1,0 +1,53 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/generator-core",
+    "crates/dev-core",
+    "apps/generator/src-tauri",
+    "apps/dev/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[workspace.dependencies]
+meshbridge-protocol = { path = "crates/protocol" }
+meshbridge-generator-core = { path = "crates/generator-core" }
+meshbridge-dev-core = { path = "crates/dev-core" }
+
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net", "signal"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["fs"] }
+tokio-tungstenite = "0.30"
+reqwest = { version = "0.13", default-features = false, features = ["stream", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "1", features = ["preserve_order"] }  # keeps [params] in document order (indexmap is already in the tree)
+rusqlite = { version = "0.44", features = ["bundled"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+nvml-wrapper = "0.13"
+sha2 = "0.11"
+uuid = { version = "1", features = ["v4"] }
+getrandom = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+process-wrap = { version = "11", features = ["tokio1"] }
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+keyring = "4"
+keepawake = "0.6"
+anyhow = "1"
+thiserror = "2"
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"

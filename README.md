@@ -1,0 +1,93 @@
+# meshbridge
+
+Turn images into 3D models on your GPU machine, from any computer.
+
+meshbridge is two desktop apps:
+
+- **Generator** (usually a Windows or Linux PC with an NVIDIA GPU): queues jobs, runs installed
+  image-to-3D models through plugin **adapters**, streams progress and machine stats (GPU, VRAM,
+  CPU, RAM, temperature), and sends the finished model files back.
+- **Dev app** (usually a Mac): drop or paste an image, pick a model and settings, send it, watch
+  the shared queue live, and preview the returned GLB/OBJ in a 3D viewer. Results are saved to
+  `~/Documents/meshbridge` with a history you can re-run.
+
+They talk over one WebSocket plus plain HTTP on port 47800 (LAN or Tailscale), paired once with a
+6-digit code. See [docs/protocol.md](docs/protocol.md).
+
+Status: **Phase 1 (MVP)**. The bundled `mock` adapter fakes a model (realistic stages, a real GLB)
+so everything can be tried on a Mac without a GPU; `postprocess-generic` cleans up and exports
+GLB/OBJ. Real models arrive as adapters in Phase 2.
+
+## Run both apps on one Mac
+
+Needs Rust (stable), Node 24 with pnpm (`corepack enable`), Python 3.9+ (for the adapters) and the
+Xcode command-line tools.
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm dev:generator
+```
+
+In a second terminal:
+
+```bash
+pnpm dev:dev
+```
+
+1. The generator's **Dashboard** shows its addresses and a 6-digit **pairing code**.
+2. In the dev app (it opens on **Generator**), enter `127.0.0.1` and the code → **Pair and
+   connect**. The token is kept in the macOS keychain. After each rebuild macOS asks whether
+   meshbridge may use it (local builds aren't signed with a stable identity): enter your login
+   password and choose **Always Allow**. Why, and how to stop it:
+   [docs/cross-platform.md](docs/cross-platform.md#tokens-and-the-keychain).
+3. **New model**: drop, paste or choose an image, keep **Mock generator**, optionally add
+   **Generic cleanup** as post-process, and **Send to generator**.
+4. **Queue** shows the stages and progress live (and in the generator's dashboard). **Cancel** a
+   running job to see the worker's whole process tree stop. Set *Delay per step* higher to have
+   time to cancel; set *Fail at step* to see a failure.
+5. When a job finishes, the dev app downloads the files, verifies their SHA-256 and opens them in
+   **Results** with an orbitable 3D preview, file details, **Show in folder** and **Re-run**.
+
+A generator without a window (for servers): `cargo run -p meshbridge-generator-core --bin
+meshbridge-headless`.
+
+## Get a Windows (or Linux) build
+
+Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): tests on macOS,
+Windows and Ubuntu, then builds both apps on all three. On GitHub open **Actions → CI →** the
+latest run **→ Artifacts** and download `meshbridge-Windows` (`.msi` and NSIS `-setup.exe` for
+both apps). `meshbridge-Linux` has `.AppImage`/`.deb`, `meshbridge-macOS` has `.dmg`. You can also
+start a run by hand with **Run workflow**.
+
+Pushing a tag such as `v0.1.0` runs [release.yml](.github/workflows/release.yml), which attaches
+all installers to a draft GitHub release.
+
+**Generator on a Windows PC, dev app on the Mac:** follow
+[docs/testing-windows.md](docs/testing-windows.md) (install, firewall, pairing over the LAN, and a
+test checklist including cancel and failure).
+
+Builds are unsigned: on Windows click **More info → Run anyway**; on macOS right-click → **Open**.
+On Windows, allow the generator through the firewall on private networks when asked. Details in
+[docs/cross-platform.md](docs/cross-platform.md).
+
+## Develop
+
+```bash
+cargo test --workspace     # Rust tests, incl. end-to-end with the mock adapter; regenerates TS types
+pnpm typecheck && pnpm test
+python adapters/postprocess-generic/test_postprocess.py
+pnpm build:ui              # both frontends (needed before `cargo build` of the app crates)
+```
+
+- [docs/protocol.md](docs/protocol.md): messages and HTTP endpoints.
+- [docs/adapter-spec.md](docs/adapter-spec.md): how to add a model (manifest, worker protocol,
+  template).
+- [docs/cross-platform.md](docs/cross-platform.md): paths, processes, GPU stats, networking,
+  packaging.
+- [CLAUDE.md](CLAUDE.md): layout and conventions.
+
+App icons are drawn by `scripts/make_icons.py`; regenerate the sizes with
+`pnpm tauri icon src-tauri/app-icon.png -o src-tauri/icons` in each app folder.

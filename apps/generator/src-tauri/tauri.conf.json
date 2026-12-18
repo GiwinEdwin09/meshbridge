@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "meshbridge Generator",
+  "mainBinaryName": "meshbridge-generator",
+  "version": "0.1.0",
+  "identifier": "dev.meshbridge.generator",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "meshbridge Generator",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 880,
+        "minHeight": 560,
+        "acceptFirstMouse": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis", "msi", "deb", "appimage"],
+    "category": "DeveloperTool",
+    "shortDescription": "Runs 3D generation jobs for the meshbridge dev app",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": {
+      "../../../adapters/mock/adapter.toml": "adapters/mock/adapter.toml",
+      "../../../adapters/mock/run_adapter.py": "adapters/mock/run_adapter.py",
+      "../../../adapters/postprocess-generic/adapter.toml": "adapters/postprocess-generic/adapter.toml",
+      "../../../adapters/postprocess-generic/run_adapter.py": "adapters/postprocess-generic/run_adapter.py",
+      "../../../adapters/postprocess-generic/meshtools.py": "adapters/postprocess-generic/meshtools.py"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "embedBootstrapper" }
+    },
+    "linux": {
+      "deb": { "depends": ["python3"] }
+    }
+  }
+}

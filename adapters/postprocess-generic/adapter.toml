@@ -1,0 +1,23 @@
+# Generic post-process adapter: optional mesh cleanup and export, for any game engine.
+# Pure Python standard library; runs anywhere with Python 3.9+.
+id = "postprocess-generic"
+name = "Generic cleanup"
+version = "0.1.0"
+kind = "postprocess"
+description = "Merges duplicate vertices, removes degenerate triangles, recentres and scales the model, then exports GLB or OBJ. Keeps materials and textures (except when merging by position)."
+inputs = ["mesh"]
+outputs = ["glb", "obj"]
+
+[requirements]
+gpu = "none"
+os = []
+
+[run]
+entry = "run_adapter.py"
+
+[params]
+weld              = { type = "enum", options = ["exact", "position", "off"], default = "exact", label = "Merge vertices", help = "exact: merge identical vertices and keep UVs. position: merge by position only and recompute smooth normals (drops textures). off: leave as is." }
+remove_degenerate = { type = "bool", default = true, label = "Remove degenerate triangles" }
+center            = { type = "enum", options = ["bottom", "center", "none"], default = "bottom", label = "Recenter", help = "bottom: centre on X/Z and put the lowest point at Y = 0. center: put the bounding-box centre at the origin." }
+scale             = { type = "float", default = 1.0, min = 0.001, max = 1000.0, step = 0.1, label = "Scale" }
+format            = { type = "enum", options = ["glb", "obj"], default = "glb", label = "Export format" }

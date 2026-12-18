@@ -1,0 +1,14 @@
+target/
+node_modules/
+dist/
+*.part
+.DS_Store
+*.log
+apps/*/src-tauri/gen/schemas/
+.vite/
+coverage/
+__pycache__/
+*.pyc
+
+# The original brief image stays local.
+Two-machine 3D generation app setup plan.png

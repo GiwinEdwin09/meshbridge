@@ -1,0 +1,26 @@
+# Mock generate adapter: a fake model used by tests, CI and the Mac-only workflow.
+# Pure Python standard library; runs on macOS, Windows and Linux with any Python 3.9+.
+id = "mock"
+name = "Mock generator"
+version = "0.1.0"
+kind = "generate"
+description = "Fake model for testing. Reports realistic stages and progress, then writes a small coloured GLB built in code. Needs no GPU."
+inputs = ["image", "multiview", "text"]
+outputs = ["glb"]
+
+[requirements]
+gpu = "none"
+os = []
+
+# No [setup] install steps: runs with the generator's own Python 3.9+.
+
+[run]
+entry = "run_adapter.py"
+
+[params]
+shape        = { type = "enum", options = ["cube", "pyramid", "octahedron"], default = "cube", label = "Shape" }
+steps        = { type = "int", default = 20, min = 1, max = 200, label = "Steps" }
+step_ms      = { type = "int", default = 150, min = 0, max = 5000, label = "Delay per step (ms)" }
+size         = { type = "float", default = 1.0, min = 0.1, max = 10.0, step = 0.1, label = "Size (m)" }
+texture      = { type = "bool", default = false, label = "Run a fake texture stage" }
+fail_at_step = { type = "int", default = 0, min = 0, max = 200, label = "Fail at step", help = "0 = never. For testing how failures look." }

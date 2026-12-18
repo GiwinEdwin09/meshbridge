@@ -1,0 +1,25 @@
+{
+  "name": "@meshbridge/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Types generated from the Rust protocol, theme CSS, and helpers shared by both UIs",
+  "exports": {
+    ".": "./src/index.ts",
+    "./theme.css": "./src/theme.css"
+  },
+  "scripts": {
+    "gen": "node scripts/gen-index.mjs",
+    "test": "node scripts/gen-index.mjs && vitest run",
+    "typecheck": "node scripts/gen-index.mjs && tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
