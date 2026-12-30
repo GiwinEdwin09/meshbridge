@@ -110,6 +110,10 @@ jobs:
         with:
           projectPath: apps/generator
           tauriScript: pnpm tauri
+      # Tauri empties bundle/dmg before writing a .dmg, so the dev app's build would delete this one.
+      - name: Keep the generator's .dmg
+        if: runner.os == 'macOS'
+        run: mv target/release/bundle/dmg target/release/bundle/dmg-generator
       - name: Build dev app
         uses: tauri-apps/tauri-action@v0
         with:
@@ -121,7 +125,7 @@ jobs:
           name: meshbridge-${{ runner.os }}
           if-no-files-found: error
           path: |
-            target/release/bundle/dmg/*.dmg
+            target/release/bundle/dmg*/*.dmg
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
             target/release/bundle/appimage/*.AppImage
