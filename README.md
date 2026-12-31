@@ -42,10 +42,11 @@ the computer you work on. One computer can also run both.
    [Python](https://www.python.org/downloads/) 3.9 or newer. For the Roblox step, also install
    [Blender](https://www.blender.org/download/) 4.2 or newer.
 3. **On your own computer**, install the dev app.
-4. **Allow the apps.** They aren't code-signed, so each system objects the first time:
+4. **Allow the apps.** They aren't signed by a registered developer, so each system objects the first time:
    - Windows: **More info → Run anyway**. When the generator starts, allow it on **Private** networks.
-   - macOS: move the app to Applications, then run this in Terminal (for the generator, use
-     `meshbridge Generator.app`):
+   - macOS: move the app to Applications and try to open it, then click **Open Anyway** in **System
+     Settings → Privacy & Security**. If that isn't offered, run this in Terminal (for the generator,
+     use `meshbridge Generator.app`):
      ```bash
      xattr -dr com.apple.quarantine "/Applications/meshbridge.app"
      ```
@@ -101,8 +102,16 @@ Windows and Ubuntu, then builds both apps on all three: `.msi` and NSIS `-setup.
 `.dmg` for macOS, `.AppImage` and `.deb` for Linux. You can also start a run by hand with **Run
 workflow**.
 
-Pushing a tag such as `v0.1.0` runs [release.yml](.github/workflows/release.yml), which attaches
-all installers to a draft GitHub release. Builds aren't code-signed, see
+To make a release:
+
+1. Set the new version in `Cargo.toml` and both `apps/*/src-tauri/tauri.conf.json`, run `cargo check`
+   (it updates `Cargo.lock`), and update [.github/release-notes.md](.github/release-notes.md).
+2. Once CI is green on `main`, tag that commit and push the tag:
+   `git tag v0.1.0 && git push origin v0.1.0`.
+3. [release.yml](.github/workflows/release.yml) builds all ten installers and attaches them to a
+   **draft** release, which only you can see. Check it on GitHub and press **Publish release**.
+
+Builds aren't signed by a registered developer, see
 [docs/cross-platform.md](docs/cross-platform.md#builds-and-unsigned-apps).
 
 ## Develop

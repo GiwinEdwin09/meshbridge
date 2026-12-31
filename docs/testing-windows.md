@@ -67,9 +67,10 @@ Mac has `192.168.1.30` and the PC `192.168.4.20` because each is on a different 
 
 ## 5. Pair the dev app
 
-1. Open the dev app on the Mac. From the `.dmg`: move it to Applications, then run
-   `xattr -dr com.apple.quarantine "/Applications/meshbridge.app"` in Terminal once, because macOS
-   blocks downloaded apps that aren't signed. From source: `pnpm dev:dev`.
+1. Open the dev app on the Mac. From the `.dmg`: move it to Applications and try to open it, then
+   click **Open Anyway** in System Settings → Privacy & Security. If that isn't offered, run
+   `xattr -dr com.apple.quarantine "/Applications/meshbridge.app"` in Terminal. From source:
+   `pnpm dev:dev`.
 2. **Generator** page → address `192.168.1.20` (add `:port` only if you changed it) and the
    pairing code → **Pair and connect**.
 3. macOS asks once whether meshbridge may find devices on your local network: **Allow**. (When the

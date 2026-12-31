@@ -135,6 +135,10 @@ jobs:
         with:
           projectPath: apps/dev
           tauriScript: pnpm tauri
+      # With a broken signature macOS refuses a downloaded app outright.
+      - name: Check the Mac apps' signatures
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 target/release/bundle/macos/*.app
 
       - uses: actions/upload-artifact@v4
         with:

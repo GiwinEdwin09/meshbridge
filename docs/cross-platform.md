@@ -181,15 +181,18 @@ needs `python3` (a `.deb` dependency).
 
 CI (`.github/workflows/ci.yml`) tests and builds on `macos-latest`, `windows-latest` and
 `ubuntu-22.04`. Bundles: `.dmg`/`.app` (macOS), `.msi` and NSIS `-setup.exe` (Windows),
-`.AppImage` and `.deb` (Linux), uploaded as workflow artifacts. `release.yml` builds the same with
-`tauri-action` and attaches them to a draft GitHub release when a `v*` tag is pushed.
+`.AppImage` and `.deb` (Linux), uploaded as workflow artifacts. `release.yml` builds the same and
+attaches them to a draft GitHub release when a `v*` tag is pushed.
 
-The builds are **not code-signed**:
+The builds are **not signed by a registered developer**:
 
-- **macOS:** Gatekeeper refuses a downloaded app. Move it to Applications and run
-  `xattr -dr com.apple.quarantine "/Applications/meshbridge.app"`. Right-click → **Open** no longer
-  works on recent macOS, and *Open Anyway* in System Settings can't be relied on, because the bundle's
-  signature is incomplete (`codesign --verify` fails). See the keychain note above.
+- **macOS:** the first time, Gatekeeper blocks a downloaded app. Move it to Applications, try to open
+  it, then click **Open Anyway** in System Settings → Privacy & Security (offered for about an hour).
+  Or run `xattr -dr com.apple.quarantine "/Applications/meshbridge.app"`. Right-click → **Open** no
+  longer works on recent macOS. See the keychain note above.
+  `"signingIdentity": "-"` in both `tauri.conf.json` files signs the whole bundle ad hoc. Without it
+  the signature is incomplete and macOS calls a downloaded app damaged, with no *Open Anyway*; CI
+  checks this. `APPLE_SIGNING_IDENTITY` takes precedence over it.
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info** → **Run anyway**.
 - **Linux:** `chmod +x` the AppImage.
 
