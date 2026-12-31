@@ -2,6 +2,7 @@
 export type * from "./AdapterFolders";
 export type * from "./AdapterInfo";
 export type * from "./AdapterRequirements";
+export type * from "./AdapterSetup";
 export type * from "./AdapterSource";
 export type * from "./AdapterStatus";
 export type * from "./ApiError";
@@ -44,6 +45,8 @@ export type * from "./ResultRecord";
 export type * from "./SavedConnection";
 export type * from "./ServerMessage";
 export type * from "./ServerStatus";
+export type * from "./SetupState";
+export type * from "./SetupStep";
 export type * from "./StageKind";
 export type * from "./StageSpec";
 export type * from "./Stats";

@@ -42,6 +42,7 @@ async fn main() -> anyhow::Result<()> {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../adapters");
         repo.is_dir().then_some(repo)
     });
+    opts.bundled_uv = meshbridge_generator_core::machine::sidecar_uv();
     opts.port_override = port;
     opts.bind_host = host;
 

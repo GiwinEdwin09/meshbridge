@@ -5,7 +5,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -71,6 +72,31 @@ async fn rescan_adapters(state: State<'_, AppState>) -> CmdResult<()> {
     Ok(())
 }
 
+#[tauri::command]
+async fn install_adapter(state: State<'_, AppState>, adapter_id: String, accept_license: bool) -> CmdResult<()> {
+    state.generator.engine().install_adapter(&adapter_id, accept_license).await
+}
+
+#[tauri::command]
+fn cancel_install(state: State<'_, AppState>, adapter_id: String) -> CmdResult<()> {
+    state.generator.engine().cancel_install(&adapter_id)
+}
+
+#[tauri::command]
+async fn uninstall_adapter(state: State<'_, AppState>, adapter_id: String) -> CmdResult<()> {
+    state.generator.engine().uninstall_adapter(&adapter_id).await
+}
+
+/// Opens an adapter's licence in the browser. The address comes from its manifest, which only
+/// allows https.
+#[tauri::command]
+fn open_license(state: State<'_, AppState>, adapter_id: String) -> CmdResult<()> {
+    let statuses = state.generator.engine().adapter_statuses();
+    let status = statuses.into_iter().find(|s| s.setup.is_some() && s.info.as_ref().is_some_and(|i| i.id == adapter_id));
+    let url = status.and_then(|s| s.setup).and_then(|s| s.license_url).ok_or("This adapter has no licence link")?;
+    open_externally(OsStr::new(&url))
+}
+
 /// Opens one of the generator's own folders in the file manager.
 #[tauri::command]
 fn open_folder(state: State<'_, AppState>, which: String, job_id: Option<String>) -> CmdResult<()> {
@@ -91,11 +117,12 @@ fn open_folder(state: State<'_, AppState>, which: String, job_id: Option<String>
     if !path.exists() {
         return Err(format!("{} doesn't exist", path.display()));
     }
-    open_path(&path)
+    open_externally(path.as_os_str())
 }
 
-/// Opens a folder in Finder / Explorer / the desktop's file manager. Argument array, no shell.
-fn open_path(path: &Path) -> CmdResult<()> {
+/// Opens a folder in Finder / Explorer / the desktop's file manager, or a web address in the
+/// browser. Argument array, no shell.
+fn open_externally(target: &OsStr) -> CmdResult<()> {
     #[cfg(target_os = "macos")]
     let program = "open";
     #[cfg(windows)]
@@ -103,9 +130,9 @@ fn open_path(path: &Path) -> CmdResult<()> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let program = "xdg-open";
     let mut child = std::process::Command::new(program)
-        .arg(path)
+        .arg(target)
         .spawn()
-        .map_err(|e| format!("Can't open {}: {e}", path.display()))?;
+        .map_err(|e| format!("Can't open {}: {e}", target.display()))?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -135,6 +162,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         settings_path: settings_path.clone(),
         bundled_adapters: bundled_adapters(app),
         user_adapters: default_data.join("adapters"),
+        bundled_uv: meshbridge_generator_core::machine::sidecar_uv(),
         bind_host: None,
         port_override: None,
         settings: None,
@@ -188,6 +216,10 @@ fn main() {
             remove_job,
             reorder_queue,
             rescan_adapters,
+            install_adapter,
+            cancel_install,
+            uninstall_adapter,
+            open_license,
             open_folder,
         ])
         .build(tauri::generate_context!())

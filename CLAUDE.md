@@ -5,7 +5,8 @@ Two-machine image-to-3D app. The **dev app** (any OS, usually a Mac) sends jobs 
 queues jobs, runs any installed model through plugin **adapters**, streams progress and machine
 stats, and sends the finished model files back.
 
-Status: **Phase 1 (MVP)**. Do not start Phase 2–4 work until the user asks.
+Status: **Phase 2, first part**: uv environments with the install UI, and `hunyuan3d-2mini`. Do not
+start the rest of Phase 2 (postprocess-roblox, comfyui, textures) or Phases 3–4 until the user asks.
 Phases: 1 MVP · 2 uv envs + install UI, hunyuan3d-2mini, postprocess-roblox, comfyui ·
 3 Roblox Studio plugin + Open Cloud · 4 mDNS discovery, Tailscale guide, multi-user.
 
@@ -20,8 +21,10 @@ apps/dev/               Tauri 2 app: src-tauri (Rust shell) + src (React UI)
 packages/shared/        generated TS types, theme CSS, shared TS helpers (params, formatting)
 adapters/mock/          pure-stdlib Python fake model; powers tests and CI
 adapters/postprocess-generic/  stdlib Python GLB cleanup + GLB/OBJ export
+adapters/hunyuan3d-2mini/  image to untextured GLB on an NVIDIA GPU (glue only; model is downloaded)
 docs/                   protocol.md, adapter-spec.md, cross-platform.md, testing-windows.md
 .github/workflows/      ci.yml (tests + builds on 3 OSes), release.yml (tauri-action)
+scripts/fetch-uv.mjs    downloads the pinned uv sidecar (part of the generator's `pnpm build`)
 scripts/make_icons.py   draws the app icons (stdlib PNG); then `pnpm tauri icon` per app
 ```
 
@@ -29,8 +32,8 @@ scripts/make_icons.py   draws the app icons (stdlib PNG); then `pnpm tauri icon`
 
 ```bash
 pnpm install                                   # JS deps for all workspaces
-pnpm build:ui                                  # build both frontends (needed before cargo builds the apps)
-cargo test --workspace                         # Rust tests; also regenerates packages/shared/src/generated
+pnpm build:ui                                  # build both frontends, fetch uv (needed before cargo builds the apps)
+cargo test --workspace                         # Rust tests (one installs a tiny adapter: needs network); also regenerates packages/shared/src/generated
 pnpm test                                      # frontend tests (vitest)
 pnpm dev:generator                             # run the generator app (Tauri dev)
 pnpm dev:dev                                   # run the dev app (Tauri dev)
@@ -47,6 +50,8 @@ cargo run -p meshbridge-generator-core --bin meshbridge-headless   # generator w
   windows-sys, tauri 2, tauri-build, tauri-plugin-dialog. mdns-sd is reserved for Phase 4.
 - JS (approved): react, react-dom, vite, @vitejs/plugin-react, typescript, @tauri-apps/api,
   @tauri-apps/cli, @tauri-apps/plugin-dialog, uplot, three, vitest, and their @types packages.
+- Bundled program: uv, pinned in `scripts/fetch-uv.mjs`.
+- Python packages an adapter needs go in its own `requirements.in`, locked to `requirements.txt`.
 - No component libraries, no Electron, no Python in the app shells (Python lives only in adapters).
 
 ### Protocol
@@ -80,9 +85,12 @@ cargo run -p meshbridge-generator-core --bin meshbridge-headless   # generator w
 ### Adapters
 - The generator knows nothing about specific models. A model is an adapter folder with
   `adapter.toml` (see docs/adapter-spec.md); workers talk JSON lines on stdout.
+- Never commit model code or weights, only the glue that downloads them (CI rejects weight files and
+  files over 1 MB). Pin versions, commits and SHA-256s, and put the model's licence in `[setup]`.
+- An environment is ready only when its marker file matches (`crates/generator-core/src/install.rs`).
 - Adapters that cannot run on this machine are shown greyed out with the reason, never hidden.
 - With no post-process stage, the output is the raw file the last adapter produced.
-- `hunyuan3d-2mini` (Phase 2) cannot run on the Mac: mark it "untested here" and keep its
+- `hunyuan3d-2mini` cannot run on the Mac: mark it "untested here" and keep its
   TESTING.md accurate for the user's RTX 2070 8 GB machine (low-VRAM, shape-only defaults).
 
 ### Docs

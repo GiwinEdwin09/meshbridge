@@ -19,6 +19,8 @@ export function applyEvent(s: GeneratorSnapshot, ev: GeneratorEvent): GeneratorS
       return { ...s, pairing: ev.pairing };
     case "adapters":
       return { ...s, adapters: ev.statuses, machine: ev.machine };
+    case "setup":
+      return { ...s, adapters: s.adapters.map((a) => (a.setup && a.info?.id === ev.adapter_id ? { ...a, setup: ev.setup } : a)) };
     case "tokens_revoked":
       return s;
   }

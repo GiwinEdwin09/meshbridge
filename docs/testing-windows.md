@@ -110,11 +110,13 @@ worker in a Job Object and closes the whole tree.
   dashboard shows now.
 - **Mock adapter greyed out:** its reason is shown on the Adapters page; usually Python wasn't
   found. Set the path in Settings, then **Rescan**.
+- **An adapter's install failed:** the reason and the log are shown under the adapter. Press
+  **Install** again; finished downloads are kept.
 - **GPU stats unavailable on an NVIDIA PC:** update or reinstall the NVIDIA driver (it provides
   `nvml.dll`). Everything else keeps working.
 - **Where things are on the PC:** the generator's data folder is
-  `%APPDATA%\dev.meshbridge.generator` (queue database, `jobs\`, and an `adapters\` folder for
-  your own models). The dashboard's **Log** panel shows what the generator and workers did.
+  `%APPDATA%\dev.meshbridge.generator` (queue database, `jobs\`, an `adapters\` folder for
+  your own models, and `envs\`, `models\` and `uv\` for installed ones). The dashboard's **Log** panel shows what the generator and workers did.
 
 ## Running the generator from source on Windows (optional)
 
@@ -133,4 +135,5 @@ cargo run -p meshbridge-generator-core --bin meshbridge-headless
 ```
 
 `cargo test --workspace` runs the same tests as CI, including the end-to-end ones with the mock
-adapter.
+adapter and an install of a tiny adapter, which needs `pnpm build:ui` first and a network
+connection.

@@ -7,7 +7,9 @@ reports progress as JSON lines on stdout, and writes its result files to an outp
 
 Adapters live in two places, both shown on the generator's **Adapters** page:
 
-- **Bundled**: shipped inside the app (`adapters/` in this repo): `mock` and `postprocess-generic`.
+- **Bundled**: shipped inside the app (`adapters/` in this repo): `mock`, `postprocess-generic` and
+  `hunyuan3d-2mini`. Bundled or not, an adapter only contains the glue: model code and weights are
+  downloaded when you install it and never belong in this repo.
 - **User**: `<generator data folder>/adapters/<any-folder-name>/`. Drop a folder there and press
   **Rescan**. A user adapter with the same `id` as a bundled one replaces it.
 
@@ -32,10 +34,14 @@ gpu = "cuda"                     # cuda | any | none (default any)
 min_vram_gb = 6                  # optional; checked against the largest NVIDIA GPU
 os = ["windows", "linux"]        # optional; empty = any of windows, linux, macos
 
-[setup]                          # optional; Phase 2 installs this into a uv-managed venv
-python = "3.10"
-repo = "https://github.com/…"    # optional source checkout
-install = ["torch==2.4.0 --index-url https://download.pytorch.org/whl/cu121", "-r requirements.txt"]
+[setup]                          # optional: gives the adapter its own Python environment, see below
+python = "3.11"
+install = ["-r requirements.txt --torch-backend cu126"]
+post_install = "fetch_model.py"
+download_gb = 7
+disk_gb = 10
+license = "Some Model License 1.0"
+license_url = "https://…"
 
 [run]
 entry = "run_adapter.py"         # required: path inside the adapter folder
@@ -55,10 +61,49 @@ there) and `help` are optional. The generator validates every submitted value ag
 and fills in defaults for missing ones, so a worker always receives a complete `params` object.
 
 **How the worker is started.** If `entry` ends in `.py` it is run by Python: the adapter's own
-virtual environment when `[setup]` has `install` steps or a `repo` (Phase 2 creates it), otherwise
-the generator's Python 3.9+ (standard-library-only adapters such as `mock` need nothing else).
-Any other entry is executed directly, so an adapter can also be a compiled program. Until Phase 2,
-adapters that need an environment show "Its Python environment isn't installed yet".
+environment when `[setup]` has `install`, `repo` or `post_install`, otherwise the generator's
+Python 3.9+ (standard-library-only adapters such as `mock` need nothing else). Any other entry is
+executed directly, so an adapter can also be a compiled program.
+
+## `[setup]`: the adapter's own environment
+
+An adapter with a `[setup]` gets **Install**, **Reinstall** and **Uninstall** buttons on the
+generator's Adapters page, with live logs. Until it is installed it is greyed out. The generator
+runs these steps in order, using [uv](https://docs.astral.sh/uv/), which ships with the app:
+
+1. Creates a virtual environment with `python` (default 3.11). uv downloads that Python; it
+   doesn't use the machine's own.
+2. If there is a `repo`, checks it out at `commit`. This needs Git on the machine.
+3. Runs `uv pip install` once per `install` line.
+4. Runs `post_install` with the new environment's Python. Use it to download weights.
+
+| Field | Meaning |
+|---|---|
+| `python` | Version such as `"3.11"`. |
+| `install` | Each line is a set of arguments for `uv pip install`; quotes group words. It runs in the adapter folder, so `-r requirements.txt` works. `{repo}` stands for the checkout, e.g. `"-e {repo}"`. |
+| `repo`, `commit` | An `https://` Git repository and the full 40-character commit, for model code that isn't a Python package. |
+| `post_install` | A `.py` file in the adapter folder. It reports `stage`, `progress`, `log` and `error` lines [like a worker](#stdout-json-lines). |
+| `download_gb`, `disk_gb` | Shown before installing. |
+| `license`, `license_url`, `license_note` | The user must accept this licence before anything is downloaded. The note is for terms they shouldn't miss. |
+
+**Pin everything**, so that an install works the same next year: a requirements file with exact
+versions (`uv pip compile --universal --generate-hashes`), a commit for source code, and a fixed
+revision plus SHA-256 for weights. For PyTorch pass `--torch-backend cu126` (or another CUDA
+version); without it Windows gets the CPU-only build.
+
+**What counts as installed.** The generator marks an environment as finished after the last step
+succeeds. If a step fails or the user cancels, it stops every process the install started and
+deletes the environment; downloads are kept, so trying again is quick. If `python`, `repo`,
+`commit`, `install`, a file named after `-r` or `-c`, or the `post_install` script changes later,
+the adapter asks to be reinstalled.
+
+Install steps and workers both get these variables:
+
+| Variable | Folder |
+|---|---|
+| `MESHBRIDGE_ADAPTER_DIR` | The adapter folder. Treat it as read-only. |
+| `MESHBRIDGE_MODEL_DIR` | For weights. Reinstall keeps it, Uninstall deletes it. `HF_HUB_CACHE` and `TORCH_HOME` point inside it, so weights that libraries fetch themselves end up there too. |
+| `MESHBRIDGE_REPO_DIR` | The checkout of `repo`. |
 
 ## Running a stage
 
@@ -73,10 +118,12 @@ For each stage of a job the generator writes `job.json` and runs:
   and non-ASCII characters.
 - **Environment:** the generator's environment plus `PYTHONUNBUFFERED=1`, `PYTHONUTF8=1`,
   `PYTHONIOENCODING=utf-8`, `MESHBRIDGE_JOB_ID`, `MESHBRIDGE_STAGE` (generate, refine, …) and
-  `MESHBRIDGE_ADAPTER_DIR`.
+  `MESHBRIDGE_ADAPTER_DIR`. Adapters with a `[setup]` also get the variables listed there.
 - **Process group:** the worker runs in its own process group (Unix) or Job Object (Windows), so
   the generator can stop it **and every process it started**. On Windows it has no console window.
-- **stdin:** stays open; the generator writes a cancel line to it (see below).
+- **stdin:** stays open; the generator writes a cancel line to it (see below). On Windows, don't
+  read `sys.stdin` in a thread and then import NumPy, PyTorch or similar: the import hangs. The
+  template shows how to avoid that.
 
 ### `job.json`
 
@@ -165,10 +212,17 @@ def emit(**msg):
     sys.stdout.flush()
 
 def watch_stdin():
-    for line in sys.stdin:                       # the generator writes {"type":"cancel"}
-        if '"cancel"' in line:
-            cancelled.set()
-            return
+    # Read a private copy and leave an empty stdin behind. Otherwise `import numpy` hangs on Windows.
+    commands = os.fdopen(os.dup(0), encoding="utf-8")
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    def wait():
+        for line in commands:                    # the generator writes {"type":"cancel"}
+            if '"cancel"' in line:
+                cancelled.set()
+                return
+    threading.Thread(target=wait, daemon=True).start()
 
 def check_cancel():
     if cancelled.is_set():
@@ -180,7 +234,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: cancelled.set())
     if hasattr(signal, "SIGBREAK"):              # Windows CTRL_BREAK
         signal.signal(signal.SIGBREAK, lambda *_: cancelled.set())
-    threading.Thread(target=watch_stdin, daemon=True).start()
+    watch_stdin()
 
     image = next(i["path"] for i in job["inputs"] if i["path"])
     try:
@@ -221,11 +275,13 @@ failures look, and builds a real GLB with the standard library.
    `outputs = ["glb"]`, `[requirements] gpu = "cuda"`, `min_vram_gb`, and the parameters you want
    users to tune.
 3. Copy the template to `run_adapter.py` and fill in `load_model` / `run` / `export`.
-4. Press **Rescan** on the Adapters page. Fix any listed manifest errors.
-5. Test without the dev app: write a `job.json` by hand (point `output_dir`/`work_dir` at empty
+4. If the model needs packages or weights, add a `[setup]` and a `post_install` script that
+   downloads the weights to `MESHBRIDGE_MODEL_DIR`. `adapters/hunyuan3d-2mini` is a complete example.
+5. Press **Rescan** on the Adapters page. Fix any listed manifest errors, then press **Install**.
+6. Test without the dev app: write a `job.json` by hand (point `output_dir`/`work_dir` at empty
    folders) and run `python run_adapter.py --job job.json`; you should see JSON lines and a file
    in `output_dir`.
-6. In the dev app the model appears in the **Model** picker with its parameter form.
+7. In the dev app the model appears in the **Model** picker with its parameter form.
 
 Tips: keep the first `stage` line quick so the UI shows life while weights load; report OOM and
 other expected failures with an `error` line in plain words; never print tokens or keys.

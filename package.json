@@ -6,7 +6,8 @@
     "build:ui": "pnpm --filter @meshbridge/generator-app --filter @meshbridge/dev-app build",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "dev:generator": "pnpm --filter @meshbridge/generator-app tauri dev",
+    "fetch:uv": "node scripts/fetch-uv.mjs",
+    "dev:generator": "node scripts/fetch-uv.mjs && pnpm --filter @meshbridge/generator-app tauri dev",
     "dev:dev": "pnpm --filter @meshbridge/dev-app tauri dev",
     "build:generator": "pnpm --filter @meshbridge/generator-app tauri build",
     "build:dev": "pnpm --filter @meshbridge/dev-app tauri build"

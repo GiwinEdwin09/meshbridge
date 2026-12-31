@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::adapters::AdapterStatus;
+use crate::install::AdapterSetup;
 use crate::machine::MachineInfo;
 use crate::settings::GeneratorSettings;
 
@@ -25,6 +26,8 @@ pub enum GeneratorEvent {
     Pairing { pairing: PairingInfo },
     /// Adapter folders were rescanned (includes invalid ones, with errors).
     Adapters { statuses: Vec<AdapterStatus>, machine: MachineInfo },
+    /// An adapter's install started, moved on or ended.
+    Setup { adapter_id: String, setup: AdapterSetup },
     /// Every token was revoked; sessions must close.
     TokensRevoked {},
 }
@@ -37,7 +40,7 @@ pub struct LogLine {
     /// `debug`, `info`, `warn` or `error`.
     pub level: String,
     pub job_id: Option<String>,
-    /// `generator`, `worker` or `stderr`.
+    /// `generator`, `worker`, `stderr`, or `install:<adapter id>` while installing an adapter.
     pub source: String,
     pub message: String,
 }

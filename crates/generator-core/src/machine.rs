@@ -34,6 +34,8 @@ pub struct MachineInfo {
     pub python: Option<PythonInfo>,
     pub python_note: Option<String>,
     pub blender: Option<String>,
+    /// The uv program that installs adapter environments.
+    pub uv: Option<String>,
 }
 
 impl MachineInfo {
@@ -55,7 +57,7 @@ pub fn os_name() -> &'static str {
 }
 
 /// Probes the machine. Never fails: missing pieces are reported in the notes.
-pub async fn detect(python_override: Option<&str>, blender_override: Option<&str>) -> MachineInfo {
+pub async fn detect(python_override: Option<&str>, blender_override: Option<&str>, bundled_uv: Option<&Path>) -> MachineInfo {
     let (gpus, gpu_note) = tokio::task::spawn_blocking(crate::stats::probe_gpus)
         .await
         .unwrap_or_else(|_| (vec![], Some("GPU detection crashed".into())));
@@ -70,7 +72,21 @@ pub async fn detect(python_override: Option<&str>, blender_override: Option<&str
         python,
         python_note,
         blender: detect_blender(blender_override).map(|p| p.display().to_string()),
+        uv: detect_uv(bundled_uv).map(|p| p.display().to_string()),
     }
+}
+
+/// The uv shipped with the app, else one on PATH.
+fn detect_uv(bundled: Option<&Path>) -> Option<PathBuf> {
+    let exe = format!("uv{}", std::env::consts::EXE_SUFFIX);
+    bundled.filter(|p| p.is_file()).map(Path::to_path_buf).or_else(|| find_on_path(&exe))
+}
+
+/// Where Tauri puts the bundled uv (`externalBin` in tauri.conf.json): next to the app's own program.
+/// It isn't called plain `uv` so the Linux package can't clash with a system-wide uv.
+pub fn sidecar_uv() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.parent()?.join(format!("meshbridge-uv{}", std::env::consts::EXE_SUFFIX)))
 }
 
 const PROBE: &str = "import sys; print('%d.%d.%d' % sys.version_info[:3]); print(sys.executable)";

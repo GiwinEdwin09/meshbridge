@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { GeneratorSnapshot, JobInfo } from "@meshbridge/shared";
+import type { AdapterSetup, AdapterStatus, GeneratorSnapshot, JobInfo } from "@meshbridge/shared";
+import { installLog, needsPanel, sizeText } from "./pages/AdapterSetup";
 import { applyEvent, MAX_STATS, reducer } from "./state";
 
 function job(id: string, extra: Partial<JobInfo> = {}): JobInfo {
@@ -38,7 +39,7 @@ function snapshot(): GeneratorSnapshot {
       blender_path: null,
       data_dir: null,
     },
-    machine: { os: "windows", gpus: [], gpu_note: null, python: null, python_note: null, blender: null },
+    machine: { os: "windows", gpus: [], gpu_note: null, python: null, python_note: null, blender: null, uv: null },
     jobs: [job("a"), job("b", { position: 1 })],
     adapters: [],
     adapter_folders: { bundled: null, user: "/u" },
@@ -50,6 +51,47 @@ function snapshot(): GeneratorSnapshot {
     data_dir: "/d",
   };
 }
+
+const SETUP: AdapterSetup = {
+  state: "missing",
+  blocked: null,
+  removable: false,
+  download_gb: null,
+  disk_gb: null,
+  license: null,
+  license_url: null,
+  license_note: null,
+  step: null,
+  error: null,
+};
+
+function adapter(id: string, source: AdapterStatus["source"], setup: AdapterSetup | null): AdapterStatus {
+  const requirements = { gpu: "any", min_vram_gb: null, os: [] } as const;
+  const info = { id, name: id, version: "1", kind: "generate", description: null, inputs: ["image"], outputs: ["glb"], requirements, params: [], source, available: false, unavailable_reason: null };
+  return { dir: `/${source}/${id}`, source, info: info as unknown as AdapterStatus["info"], errors: [], notes: [], setup };
+}
+
+describe("installing an adapter", () => {
+  it("updates only the adapter in use, not one it replaces", () => {
+    const s = { ...snapshot(), adapters: [adapter("x", "bundled", null), adapter("x", "user", SETUP), adapter("y", "user", SETUP)] };
+    const installing: AdapterSetup = { ...SETUP, state: "installing", step: { index: 1, total: 3, title: "Setting up", fraction: null, message: null } };
+    const after = applyEvent(s, { kind: "setup", adapter_id: "x", setup: installing });
+    expect(after.adapters.map((a) => a.setup?.state)).toEqual([undefined, "installing", "missing"]);
+  });
+
+  it("opens the panel by itself while something happens or after a failure", () => {
+    expect(needsPanel(SETUP)).toBe(false);
+    expect(needsPanel({ ...SETUP, state: "installing" })).toBe(true);
+    expect(needsPanel({ ...SETUP, error: "no space" })).toBe(true);
+  });
+
+  it("shows only that adapter's log, and its size if it's known", () => {
+    const line = (source: string) => ({ timestamp: 1, level: "info", job_id: null, source, message: source });
+    expect(installLog([line("generator"), line("install:x"), line("install:xy")], "x").map((l) => l.source)).toEqual(["install:x"]);
+    expect(sizeText(SETUP)).toBeNull();
+    expect(sizeText({ ...SETUP, download_gb: 7, disk_gb: 10 })).toBe("Downloads about 7 GB and needs about 10 GB of disk space.");
+  });
+});
 
 describe("generator state", () => {
   it("applies job progress and state changes", () => {
