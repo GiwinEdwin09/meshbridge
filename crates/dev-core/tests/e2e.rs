@@ -338,6 +338,25 @@ async fn cancel_kills_the_whole_process_tree() {
     env.shutdown().await;
 }
 
+/// Tauri hands the app its adapters folder as `\\?\C:\...` on Windows, the form `canonicalize` returns.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn bundled_adapters_folder_is_a_plain_path() {
+    let dir = TempDir::new("plain");
+    let mut opts = GeneratorOptions::in_dir(dir.0.clone());
+    opts.bundled_adapters = Some(repo_adapters().canonicalize().unwrap());
+    opts.bind_host = Some("127.0.0.1".parse().unwrap());
+    opts.port_override = Some(0);
+    opts.stats_interval = None;
+    let generator = Generator::start(opts).await.expect("generator starts");
+
+    let snap = generator.snapshot();
+    let shown = snap.adapter_folders.bundled.expect("bundled folder");
+    assert!(!shown.starts_with(r"\\?\"), "{shown}");
+    assert!(Path::new(&shown).join("mock").join("adapter.toml").is_file(), "{shown}");
+    assert!(snap.adapters.iter().any(|a| a.info.as_ref().is_some_and(|i| i.id == "mock")), "mock adapter not found in {shown}");
+    generator.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn postprocess_stage_exports_obj() {
     let mut env = Env::start().await;

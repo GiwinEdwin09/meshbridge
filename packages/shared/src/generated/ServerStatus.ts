@@ -6,7 +6,7 @@ export type ServerStatus = {
  */
 listening: Array<string>, port: number, 
 /**
- * Addresses a dev app on the network can use (best guess), e.g. `192.168.1.20`.
+ * Addresses a dev app can use (best guess): LAN, e.g. `192.168.1.20`, then Tailscale if it's running.
  */
 lan_addresses: Array<string>, 
 /**

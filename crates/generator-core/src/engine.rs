@@ -19,7 +19,9 @@ use crate::db::{Db, JobRow};
 use crate::events::*;
 use crate::machine::{venv_python, MachineInfo};
 use crate::settings::{DataPaths, GeneratorSettings};
-use crate::util::{constant_time_eq, new_id, random_code, random_token, safe_extension, sanitize_file_name, sha256_file, sha256_hex};
+use crate::util::{
+    constant_time_eq, new_id, plain_path, random_code, random_token, safe_extension, sanitize_file_name, sha256_file, sha256_hex,
+};
 use crate::worker::{run_worker, WorkerEvent, WorkerSpec};
 
 pub type ApiResult<T> = Result<T, (ErrorCode, String)>;
@@ -952,7 +954,8 @@ fn resolve_output(out_dir: &Path, reported: &str) -> Result<PathBuf, String> {
     if !canon.is_file() {
         return Err(format!("Worker reported an output that isn't a file: {reported}"));
     }
-    Ok(canon)
+    // The next stage's adapter gets this path in its job.json.
+    Ok(plain_path(canon))
 }
 
 fn remove_dir_quietly(dir: &Path) {
@@ -971,5 +974,29 @@ fn clean_work_dirs(job_dir: &Path) {
         if name == "inputs" || (name.starts_with('s') && name[1..].chars().all(|c| c.is_ascii_digit())) {
             remove_dir_quietly(&e.path());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_paths_are_plain_and_stay_inside_the_output_folder() {
+        let root = std::env::temp_dir().join(format!("mb out ü {}", crate::util::new_id()));
+        let out = root.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("model.glb"), b"x").unwrap();
+        std::fs::write(root.join("secret.txt"), b"x").unwrap();
+
+        let absolute = out.join("model.glb").display().to_string();
+        for reported in ["model.glb", absolute.as_str()] {
+            let p = resolve_output(&out, reported).unwrap();
+            assert!(p.is_file());
+            assert!(!p.to_string_lossy().starts_with(r"\\?\"), "{}", p.display());
+        }
+        assert!(resolve_output(&out, "../secret.txt").is_err());
+        assert!(resolve_output(&out, "missing.glb").is_err());
+        std::fs::remove_dir_all(root).ok();
     }
 }

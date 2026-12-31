@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseName, extension, formatBytes, formatDuration, percent, shortHash, stateLabel } from "./format";
+import { baseName, extension, formatBytes, formatDuration, isTailscaleAddress, percent, shortHash, stateLabel } from "./format";
 
 describe("format", () => {
   it("formats bytes", () => {
@@ -16,6 +16,16 @@ describe("format", () => {
     expect(formatDuration(12_000)).toBe("12 s");
     expect(formatDuration(185_000)).toBe("3 min 05 s");
     expect(formatDuration(3_720_000)).toBe("1 h 02 min");
+  });
+
+  it("recognises Tailscale addresses", () => {
+    expect(isTailscaleAddress("100.101.102.103")).toBe(true);
+    expect(isTailscaleAddress("100.64.0.1")).toBe(true);
+    expect(isTailscaleAddress("100.127.255.254")).toBe(true);
+    expect(isTailscaleAddress("100.63.0.1")).toBe(false);
+    expect(isTailscaleAddress("100.128.0.1")).toBe(false);
+    expect(isTailscaleAddress("192.168.1.20")).toBe(false);
+    expect(isTailscaleAddress("2001:db8::1")).toBe(false);
   });
 
   it("formats other bits", () => {

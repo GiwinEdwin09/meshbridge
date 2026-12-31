@@ -20,6 +20,9 @@ rules the code follows and the platform quirks they exist for. Keep it in sync w
   folders are `<slug ≤ 32 chars>-<8 hex>`, adapter env folders `<12 chars>-<6 hex>`) so deep
   model repositories stay under `MAX_PATH`. Users can still pick long base folders; keep them short
   on Windows.
+- **`\\?\` paths:** on Windows, Tauri's resource folder and `canonicalize` come back as `\\?\C:\...`.
+  `util::plain_path` turns them into `C:\...` before they are shown or given to an adapter, because
+  some tools can't open the long form.
 - Paths may contain spaces and non-ASCII characters (the end-to-end tests use folders like
   `results ü` and `tést`). File names coming from the network are sanitised; names that would
   escape a folder (`..`, absolute paths, reserved Windows names) are rejected or rewritten.
@@ -79,8 +82,9 @@ reason.
 ## Networking
 
 - The generator listens on port **47800** on all interfaces, IPv6 (`[::]`) and IPv4 (`0.0.0.0`).
-  The dashboard lists the machine's LAN addresses to type into the dev app. Tailscale addresses
-  work like any other.
+  The dashboard lists the machine's LAN address to type into the dev app, and its Tailscale address
+  if Tailscale is running. Both are looked up when the server starts, by asking the OS which local
+  address it would use (no packets are sent).
 - **Windows Firewall** asks on first start whether to allow "meshbridge Generator"; allow it on
   **private** networks. If you dismissed it: Windows Security → Firewall → Allow an app.
 - **Linux:** open the port if a firewall is active, e.g. `sudo ufw allow 47800/tcp`.
