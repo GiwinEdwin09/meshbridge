@@ -7,6 +7,7 @@ pub mod adapters;
 pub mod db;
 pub mod engine;
 pub mod events;
+pub mod install;
 pub mod machine;
 pub mod server;
 pub mod settings;
@@ -38,6 +39,8 @@ pub struct GeneratorOptions {
     pub bundled_adapters: Option<PathBuf>,
     /// The user's own adapters (created if missing).
     pub user_adapters: PathBuf,
+    /// The uv shipped with the app. If it's missing, uv on PATH is used.
+    pub bundled_uv: Option<PathBuf>,
     /// Listen only on this address (tests use 127.0.0.1). `None` = all interfaces.
     pub bind_host: Option<IpAddr>,
     /// Use this port instead of the one in settings (tests use 0 for a free port).
@@ -57,6 +60,7 @@ impl GeneratorOptions {
             user_adapters: root.join("adapters"),
             data_dir: root,
             bundled_adapters: None,
+            bundled_uv: None,
             bind_host: None,
             port_override: None,
             settings: None,
@@ -84,7 +88,7 @@ impl Generator {
         let paths = DataPaths::new(opts.data_dir.clone());
         paths.create_all()?;
         std::fs::create_dir_all(&opts.user_adapters)?;
-        let envs_root = paths.root.join("envs");
+        let envs_root = paths.envs();
         let db = db::Db::open(&paths.db)?;
         let generator_id = match db.meta("generator_id")? {
             Some(id) => id,
@@ -96,7 +100,7 @@ impl Generator {
         };
         let recovered = db.recover_after_restart(now_ms())?;
 
-        let machine = machine::detect(settings.python_path.as_deref(), settings.blender_path.as_deref()).await;
+        let machine = machine::detect(settings.python_path.as_deref(), settings.blender_path.as_deref(), opts.bundled_uv.as_deref()).await;
         let mut adapter_dirs = Vec::new();
         if let Some(b) = &opts.bundled_adapters {
             adapter_dirs.push((b.clone(), AdapterSource::Bundled));
@@ -116,6 +120,7 @@ impl Generator {
             registry,
             adapter_dirs,
             envs_root,
+            opts.bundled_uv.clone(),
             machine,
         ));
         for id in &recovered {
@@ -219,7 +224,8 @@ impl Generator {
         &self.opts.user_adapters
     }
 
-    /// Stops accepting work, cancels running jobs (killing their process trees) and stops the server.
+    /// Stops accepting work, cancels running jobs and installs (killing their process trees) and
+    /// stops the server.
     pub async fn shutdown(&self) {
         self.engine.cancel_all().await;
         self.engine.shutdown.cancel();

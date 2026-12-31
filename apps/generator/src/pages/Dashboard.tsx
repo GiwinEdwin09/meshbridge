@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   formatBytes,
-  formatTime,
   isActive,
   isTailscaleAddress,
   isTerminal,
@@ -13,6 +12,7 @@ import {
   type JobInfo,
 } from "@meshbridge/shared";
 import { api, errorText } from "../api";
+import { LogView } from "../LogView";
 import type { Notify } from "../App";
 import { LineChart, useStatsSeries } from "../components/Charts";
 
@@ -288,20 +288,7 @@ function LogCard({ snap }: { snap: GeneratorSnapshot }) {
           Warnings and errors only
         </label>
       </div>
-      <div
-        className="log"
-        ref={(el) => {
-          if (el) el.scrollTop = el.scrollHeight;
-        }}
-      >
-        {lines.length === 0 && <span className="faint">Nothing yet.</span>}
-        {lines.map((l, i) => (
-          <div key={i} className={l.level}>
-            <span className="t">{formatTime(l.timestamp)}</span> {l.job_id ? <span className="t">[{l.job_id.slice(0, 8)}]</span> : null}{" "}
-            {l.source !== "generator" ? <span className="t">{l.source}:</span> : null} {l.message}
-          </div>
-        ))}
-      </div>
+      <LogView lines={lines} />
     </div>
   );
 }

@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 use crate::adapters::{resolve_params, Adapter, Registry, Runtime};
 use crate::db::{Db, JobRow};
 use crate::events::*;
+use crate::install::InstallRun;
 use crate::machine::{venv_python, MachineInfo};
 use crate::settings::{DataPaths, GeneratorSettings};
 use crate::util::{
@@ -50,10 +51,15 @@ pub struct Engine {
     registry: RwLock<Registry>,
     pub(crate) adapter_dirs: Vec<(PathBuf, AdapterSource)>,
     pub(crate) envs_root: PathBuf,
+    bundled_uv: Option<PathBuf>,
     machine: RwLock<MachineInfo>,
     events: broadcast::Sender<GeneratorEvent>,
     progress: Mutex<HashMap<String, Progress>>,
     running: Mutex<HashMap<String, CancellationToken>>,
+    /// Installs in progress, and the last failed one of each adapter.
+    pub(crate) installs: Mutex<HashMap<String, InstallRun>>,
+    /// Held while scanning, so a slow scan can't overwrite the result of a newer one.
+    scan_lock: tokio::sync::Mutex<()>,
     wake: Notify,
     keep_awake: Mutex<Option<keepawake::KeepAwake>>,
     clients: Mutex<HashMap<u64, ConnectedClient>>,
@@ -64,7 +70,7 @@ pub struct Engine {
     pub(crate) shutdown: CancellationToken,
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -72,7 +78,7 @@ fn internal(e: impl std::fmt::Display) -> (ErrorCode, String) {
     (ErrorCode::Internal, e.to_string())
 }
 
-enum JobEnd {
+pub(crate) enum JobEnd {
     Cancelled,
     Failed(String),
 }
@@ -88,6 +94,7 @@ impl Engine {
         registry: Registry,
         adapter_dirs: Vec<(PathBuf, AdapterSource)>,
         envs_root: PathBuf,
+        bundled_uv: Option<PathBuf>,
         machine: MachineInfo,
     ) -> Self {
         let (events, _) = broadcast::channel(1024);
@@ -100,10 +107,13 @@ impl Engine {
             registry: RwLock::new(registry),
             adapter_dirs,
             envs_root,
+            bundled_uv,
             machine: RwLock::new(machine),
             events,
             progress: Mutex::new(HashMap::new()),
             running: Mutex::new(HashMap::new()),
+            installs: Mutex::new(HashMap::new()),
+            scan_lock: tokio::sync::Mutex::new(()),
             wake: Notify::new(),
             keep_awake: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
@@ -199,30 +209,55 @@ impl Engine {
     }
 
     pub fn adapter_statuses(&self) -> Vec<crate::adapters::AdapterStatus> {
-        self.registry.read().unwrap_or_else(|e| e.into_inner()).statuses()
+        let mut statuses = self.registry.read().unwrap_or_else(|e| e.into_inner()).statuses();
+        for s in &mut statuses {
+            if let (Some(info), Some(setup)) = (&s.info, &mut s.setup) {
+                self.add_install_state(&info.id, setup);
+            }
+        }
+        statuses
     }
 
-    fn adapter(&self, id: &str) -> Option<Adapter> {
+    pub(crate) fn adapter(&self, id: &str) -> Option<Adapter> {
         self.registry.read().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
     }
 
     /// Re-detects Python/Blender/GPUs and rescans the adapter folders.
     pub async fn rescan_adapters(&self) {
         let s = self.settings();
-        let machine = crate::machine::detect(s.python_path.as_deref(), s.blender_path.as_deref()).await;
-        let dirs = self.adapter_dirs.clone();
-        let envs = self.envs_root.clone();
-        let m2 = machine.clone();
+        let machine =
+            crate::machine::detect(s.python_path.as_deref(), s.blender_path.as_deref(), self.bundled_uv.as_deref()).await;
+        *self.machine.write().unwrap_or_else(|e| e.into_inner()) = machine;
+        self.scan_adapters().await;
+        self.log("info", None, "generator", format!("Adapters rescanned: {} found", self.adapter_statuses().len()));
+    }
+
+    /// Reads the adapter folders and environments again and tells everyone what changed.
+    pub(crate) async fn scan_adapters(&self) {
+        let _guard = self.scan_lock.lock().await;
+        let (dirs, envs, m2) = (self.adapter_dirs.clone(), self.envs_root.clone(), self.machine());
         let registry = tokio::task::spawn_blocking(move || Registry::scan(&dirs, &m2, &envs)).await.unwrap_or_default();
+        self.publish_adapters(Some(registry));
+    }
+
+    /// Puts a new registry in place (or keeps the current one), greys out adapters that are being
+    /// installed right now, and tells everyone.
+    pub(crate) fn publish_adapters(&self, new: Option<Registry>) {
         let before = self.adapters();
-        *self.machine.write().unwrap_or_else(|e| e.into_inner()) = machine.clone();
-        *self.registry.write().unwrap_or_else(|e| e.into_inner()) = registry;
+        {
+            let mut registry = self.registry.write().unwrap_or_else(|e| e.into_inner());
+            if let Some(new) = new {
+                *registry = new;
+            }
+            for (id, run) in lock(&self.installs).iter().filter(|(_, run)| run.is_active()) {
+                registry.block(id, run.blocked_reason());
+            }
+        }
         let after = self.adapters();
-        self.emit(GeneratorEvent::Adapters { statuses: self.adapter_statuses(), machine });
+        self.emit(GeneratorEvent::Adapters { statuses: self.adapter_statuses(), machine: self.machine() });
         if before != after {
             self.wire(ServerMessage::AdaptersChanged { adapters: after });
         }
-        self.log("info", None, "generator", format!("Adapters rescanned: {} found", self.adapter_statuses().len()));
     }
 
     // ------------------------------------------------------------ jobs: reading
@@ -473,8 +508,8 @@ impl Engine {
         }
     }
 
-    fn update_keep_awake(&self) {
-        let busy = !lock(&self.running).is_empty();
+    pub(crate) fn update_keep_awake(&self) {
+        let busy = !lock(&self.running).is_empty() || self.is_installing();
         let want = busy && self.settings().keep_awake;
         let mut guard = lock(&self.keep_awake);
         if want && guard.is_none() {
@@ -755,6 +790,11 @@ impl Engine {
             }
             Runtime::Executable => adapter.entry.clone(),
         };
+        let mut env = vec![
+            ("MESHBRIDGE_JOB_ID".into(), job_id.into()),
+            ("MESHBRIDGE_STAGE".into(), kind.as_str().into()),
+        ];
+        env.extend(self.adapter_env(adapter));
         args.extend(adapter.args.iter().map(Into::into));
         args.push("--job".into());
         args.push(job_json.as_os_str().to_owned());
@@ -762,22 +802,19 @@ impl Engine {
             program,
             args,
             cwd: adapter.dir.clone(),
-            env: vec![
-                ("MESHBRIDGE_JOB_ID".into(), job_id.into()),
-                ("MESHBRIDGE_STAGE".into(), kind.as_str().into()),
-                ("MESHBRIDGE_ADAPTER_DIR".into(), adapter.dir.display().to_string()),
-            ],
+            env,
         })
     }
 
-    /// Cancels every running job (used at shutdown) and waits briefly for them to stop.
+    /// Cancels every running job and install (used at shutdown) and waits briefly for them to stop.
     pub(crate) async fn cancel_all(&self) {
-        let tokens: Vec<CancellationToken> = lock(&self.running).values().cloned().collect();
+        let mut tokens: Vec<CancellationToken> = lock(&self.running).values().cloned().collect();
+        tokens.extend(lock(&self.installs).values().map(|run| run.token.clone()));
         for t in &tokens {
             t.cancel();
         }
         let deadline = std::time::Instant::now() + Duration::from_secs(self.settings().cancel_grace_secs as u64 + 3);
-        while !lock(&self.running).is_empty() && std::time::Instant::now() < deadline {
+        while (!lock(&self.running).is_empty() || self.is_installing()) && std::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }

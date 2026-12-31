@@ -7,6 +7,17 @@ dist/
 apps/*/src-tauri/gen/schemas/
 .vite/
 coverage/
+
+# Downloaded by scripts/fetch-uv.mjs.
+apps/generator/src-tauri/binaries/
+
+# Models are downloaded into the generator's data folder, never kept in the repo.
+*.safetensors
+*.ckpt
+*.onnx
+*.pt
+*.pth
+*.gguf
 __pycache__/
 *.pyc
 

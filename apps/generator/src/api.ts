@@ -15,6 +15,10 @@ export const api = {
   removeJob: (jobId: string) => invoke<void>("remove_job", { jobId }),
   reorderQueue: (jobIds: string[]) => invoke<void>("reorder_queue", { jobIds }),
   rescanAdapters: () => invoke<void>("rescan_adapters"),
+  installAdapter: (adapterId: string, acceptLicense: boolean) => invoke<void>("install_adapter", { adapterId, acceptLicense }),
+  cancelInstall: (adapterId: string) => invoke<void>("cancel_install", { adapterId }),
+  uninstallAdapter: (adapterId: string) => invoke<void>("uninstall_adapter", { adapterId }),
+  openLicense: (adapterId: string) => invoke<void>("open_license", { adapterId }),
   openFolder: (which: Folder, jobId?: string) => invoke<void>("open_folder", { which, jobId: jobId ?? null }),
 };
 

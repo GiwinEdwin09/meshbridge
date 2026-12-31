@@ -115,6 +115,16 @@ impl DataPaths {
         std::fs::create_dir_all(&self.uploads)
     }
 
+    /// Adapter environments (`<short name>/`, see `adapters::short_name`).
+    pub fn envs(&self) -> PathBuf {
+        self.root.join("envs")
+    }
+
+    /// uv's package cache and the Pythons it downloads.
+    pub fn uv(&self) -> PathBuf {
+        self.root.join("uv")
+    }
+
     pub fn job_dir(&self, job_id: &str) -> PathBuf {
         self.jobs.join(job_id)
     }

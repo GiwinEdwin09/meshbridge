@@ -14,9 +14,17 @@ meshbridge is two desktop apps:
 They talk over one WebSocket plus plain HTTP on port 47800 (LAN or Tailscale), paired once with a
 6-digit code. See [docs/protocol.md](docs/protocol.md).
 
-Status: **Phase 1 (MVP)**. The bundled `mock` adapter fakes a model (realistic stages, a real GLB)
-so everything can be tried on a Mac without a GPU; `postprocess-generic` cleans up and exports
-GLB/OBJ. Real models arrive as adapters in Phase 2.
+Bundled adapters:
+
+- `hunyuan3d-2mini` makes real, untextured 3D models from a photo. It needs a Windows or Linux PC
+  with an NVIDIA GPU (made for 8 GB of VRAM). Press **Install** on the generator's **Adapters** page.
+- `mock` fakes a model (realistic stages, a real GLB), so everything can be tried without a GPU.
+- `postprocess-generic` cleans up and exports GLB/OBJ.
+
+**Any other model** can be added as an adapter: a folder with a manifest and a small script, see
+[docs/adapter-spec.md](docs/adapter-spec.md). The apps know nothing about specific models. Model
+code and weights are never part of this repo; the generator downloads them, after you accept
+the model's licence, into its own data folder.
 
 ## Run both apps on one Mac
 
@@ -79,7 +87,8 @@ On Windows, allow the generator through the firewall on private networks when as
 cargo test --workspace     # Rust tests, incl. end-to-end with the mock adapter; regenerates TS types
 pnpm typecheck && pnpm test
 python adapters/postprocess-generic/test_postprocess.py
-pnpm build:ui              # both frontends (needed before `cargo build` of the app crates)
+python adapters/hunyuan3d-2mini/test_adapter.py
+pnpm build:ui              # both frontends, and uv for the generator (needed before cargo builds or tests the workspace)
 ```
 
 - [docs/protocol.md](docs/protocol.md): messages and HTTP endpoints.
@@ -87,6 +96,8 @@ pnpm build:ui              # both frontends (needed before `cargo build` of the 
   template).
 - [docs/cross-platform.md](docs/cross-platform.md): paths, processes, GPU stats, networking,
   packaging.
+- [adapters/hunyuan3d-2mini/TESTING.md](adapters/hunyuan3d-2mini/TESTING.md): testing the real model
+  on a GPU machine.
 - [CLAUDE.md](CLAUDE.md): layout and conventions.
 
 App icons are drawn by `scripts/make_icons.py`; regenerate the sizes with

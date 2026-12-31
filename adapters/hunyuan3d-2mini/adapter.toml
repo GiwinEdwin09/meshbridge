@@ -1,0 +1,35 @@
+id = "hunyuan3d-2mini"
+name = "Hunyuan3D 2 mini"
+version = "0.1.0"
+kind = "generate"
+description = "Turns one photo of an object into an untextured 3D shape. Built for graphics cards with 8 GB of memory."
+inputs = ["image"]
+outputs = ["glb"]
+
+[requirements]
+gpu = "cuda"
+min_vram_gb = 6
+os = ["windows", "linux"]
+
+[setup]
+python = "3.11"
+install = [
+  "-r requirements.txt --torch-backend cu126",
+  "--no-deps https://github.com/Tencent-Hunyuan/Hunyuan3D-2/archive/f8db63096c8282cb27354314d896feba5ba6ff8a.zip",
+]
+post_install = "fetch_model.py"
+download_gb = 7
+disk_gb = 10
+license = "Tencent Hunyuan 3D 2.0 Community License Agreement"
+license_url = "https://huggingface.co/tencent/Hunyuan3D-2mini/blob/f90a0f7df7d5e6f71109cf333f6a95a0ae3194a6/LICENSE"
+license_note = "This licence does not cover the European Union, the United Kingdom or South Korea: you may not use the model, or the 3D models it makes, there. It also has rules on acceptable use, on improving other AI models with its results, and on labelling what you publish as machine-generated. This is only a summary, so read the licence itself."
+
+[run]
+entry = "run_adapter.py"
+
+[params]
+steps             = { type = "int",   default = 30,  min = 5, max = 100, label = "Steps", help = "More steps are slower and can add detail." }
+guidance          = { type = "float", default = 5.0, min = 1, max = 15, step = 0.5, label = "Guidance", help = "How closely the shape follows the photo." }
+octree_resolution = { type = "enum",  options = [128, 192, 256, 320, 384], default = 256, label = "Mesh detail", help = "Higher is slower, needs more memory and gives a heavier model." }
+remove_background = { type = "bool",  default = true, label = "Remove background", help = "Skipped when the picture already has a transparent background." }
+seed              = { type = "int",   default = 0, min = 0, max = 2147483647, label = "Seed", help = "0 picks a random one. The same seed and settings give the same shape." }

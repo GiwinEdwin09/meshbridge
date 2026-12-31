@@ -18,7 +18,7 @@ rules the code follows and the platform quirks they exist for. Keep it in sync w
   Both can be changed in each app's settings.
 - **Windows path limit:** generated folder names are short (`jobs/<32-char id>/s0/out`, result
   folders are `<slug ≤ 32 chars>-<8 hex>`, adapter env folders `<12 chars>-<6 hex>`) so deep
-  model repositories stay under `MAX_PATH`. Users can still pick long base folders; keep them short
+  model repositories stay under `MAX_PATH`; Git checkouts also set `core.longpaths`. Users can still pick long base folders; keep them short
   on Windows.
 - **`\\?\` paths:** on Windows, Tauri's resource folder and `canonicalize` come back as `\\?\C:\...`.
   `util::plain_path` turns them into `C:\...` before they are shown or given to an adapter, because
@@ -60,14 +60,31 @@ job must stop all of them:
   so adapters should watch stdin (see adapter-spec.md). The test
   `cancel_kills_the_whole_process_tree` checks the helper process is gone after a cancel.
 
+## Adapter environments (uv)
+
+- **Where uv comes from:** `scripts/fetch-uv.mjs` downloads a pinned uv for the target platform,
+  checks its SHA-256 and puts it in `apps/generator/src-tauri/binaries/` (ignored by Git). It runs
+  as part of the generator's `pnpm build`, so CI and release builds need no extra step. Tauri
+  bundles it as the sidecar `meshbridge-uv`, next to the app's own program; the name avoids
+  a clash with a system-wide uv in the Linux package. If it's missing, uv on `PATH` is used.
+- **Where things go**, all inside the generator's data folder: `envs/<short name>` (environments),
+  `models/<short name>` (weights), `uv/cache` and `uv/python`. Nothing is added to the registry or
+  `PATH`. Keeping the cache on the same drive lets uv hard-link files instead of storing them twice.
+  Uninstall deletes the environment, the weights and the cache, and also uv's Pythons once no
+  environment is left.
+- **Stopping:** each step runs like a worker, in a process group or Job Object, so cancelling or
+  quitting kills uv and everything it started. On Windows a virus scanner can keep fresh files open
+  for a moment, so deleting a folder is retried for about 5 seconds.
+- Environments can't be moved. After changing the data folder in Settings, install again.
+
 ## Python and Blender detection
 
-- Python 3.9+: a path set in the generator's settings wins. Otherwise Windows tries `py -3`,
+- For adapters without their own environment. Python 3.9+: a path set in the generator's settings wins. Otherwise Windows tries `py -3`,
   `python`, `python3`; macOS/Linux try `python3`, `python`. On macOS also
   `/opt/homebrew/bin/python3` and `/usr/local/bin/python3`, because apps started from Finder get a
   minimal `PATH` without Homebrew. Each candidate must answer a version probe within 15 s; the
   Adapters page shows what was found or why nothing was.
-- Blender (needed by the Roblox post-process in Phase 2): settings path, then `PATH`, then
+- Blender (needed by the Roblox post-process, planned): settings path, then `PATH`, then
   `/Applications/Blender.app` (macOS) or the newest `C:\Program Files\Blender Foundation\Blender *`
   (Windows).
 
@@ -125,7 +142,7 @@ To stop the prompts:
 
 ## Keeping the machine awake
 
-While a job runs, the generator asks the OS not to sleep (`keepawake`: `SetThreadExecutionState`
+While a job or an install runs, the generator asks the OS not to sleep (`keepawake`: `SetThreadExecutionState`
 on Windows, an IOKit assertion on macOS, the systemd/D-Bus inhibitor on Linux). Turn it off in the
 generator's settings. The display can still turn off.
 

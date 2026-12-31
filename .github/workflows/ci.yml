@@ -28,6 +28,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Models are downloaded into the generator's data folder when an adapter is installed.
+      - name: No model files in the repo
+        shell: bash
+        run: |
+          bad=$(git ls-tree -r -l HEAD | awk '$4 > 1000000 || tolower($5) ~ /\.(safetensors|ckpt|onnx|pt|pth|gguf|bin)$/')
+          if [ -n "$bad" ]; then
+            echo "$bad"
+            echo "::error::Model weights and files over 1 MB don't belong in the repo."
+            exit 1
+          fi
+
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -54,6 +65,7 @@ jobs:
       # The app crates embed the built frontends, so build them before compiling the workspace.
       - run: pnpm build:ui
 
+      # Includes installing a tiny adapter with the uv that build:ui fetched. CI has no GPU.
       - name: Rust tests (unit, protocol, end-to-end with the mock adapter)
         run: cargo test --workspace
 
@@ -72,7 +84,9 @@ jobs:
       - run: pnpm test
 
       - name: Adapter tests (Python)
-        run: python adapters/postprocess-generic/test_postprocess.py
+        run: |
+          python adapters/postprocess-generic/test_postprocess.py
+          python adapters/hunyuan3d-2mini/test_adapter.py
 
   build:
     name: Build apps (${{ matrix.os }})

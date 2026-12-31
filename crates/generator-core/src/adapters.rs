@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use ts_rs::TS;
 
-use crate::machine::{venv_python, MachineInfo};
+use crate::install::{env_state, split_args, AdapterSetup, EnvState};
+use crate::machine::MachineInfo;
 
 pub const MANIFEST_FILE: &str = "adapter.toml";
 
@@ -50,10 +51,22 @@ struct RawRequirements {
 
 #[derive(Deserialize, Debug, Default, Clone)]
 pub struct RawSetup {
+    /// Python version for the environment, e.g. `3.11`. uv downloads it.
     pub python: Option<String>,
+    /// Git repository checked out at `commit`, for models that aren't pip-installable.
     pub repo: Option<String>,
+    pub commit: Option<String>,
+    /// Each line is a set of arguments for `uv pip install`.
     #[serde(default)]
     pub install: Vec<String>,
+    /// A script in the adapter folder, run by the environment's Python last (e.g. to fetch weights).
+    pub post_install: Option<String>,
+    pub download_gb: Option<f64>,
+    pub disk_gb: Option<f64>,
+    /// Name of a licence the user has to accept before installing.
+    pub license: Option<String>,
+    pub license_url: Option<String>,
+    pub license_note: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -110,14 +123,26 @@ pub struct Adapter {
 }
 
 impl Adapter {
-    /// Adapters with install steps need their own environment (Phase 2: uv-managed).
+    /// Python adapters with setup steps run in their own uv-managed environment.
     pub fn needs_env(&self) -> bool {
-        !self.setup.install.is_empty() || self.setup.repo.is_some()
+        let s = &self.setup;
+        self.runtime == Runtime::Python && (!s.install.is_empty() || s.repo.is_some() || s.post_install.is_some())
     }
 
     /// Where this adapter's virtual environment lives (short names for Windows path limits).
     pub fn env_dir(&self, envs_root: &Path) -> PathBuf {
         envs_root.join(short_name(&self.info.id))
+    }
+
+    /// Model files it downloads while installing: next to the environments, so that they survive
+    /// a reinstall.
+    pub fn model_dir(&self, envs_root: &Path) -> PathBuf {
+        envs_root.with_file_name("models").join(short_name(&self.info.id))
+    }
+
+    /// Where `[setup] repo` is checked out.
+    pub fn repo_dir(&self, envs_root: &Path) -> PathBuf {
+        self.env_dir(envs_root).join("repo")
     }
 }
 
@@ -141,6 +166,8 @@ pub struct AdapterStatus {
     pub errors: Vec<String>,
     /// Non-fatal notes (e.g. shadowed by a user adapter with the same id).
     pub notes: Vec<String>,
+    /// For adapters with their own environment: whether it is installed, and what installing takes.
+    pub setup: Option<AdapterSetup>,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -161,6 +188,38 @@ fn toml_to_json(v: &toml::Value) -> Value {
         toml::Value::Array(a) => Value::Array(a.iter().map(toml_to_json).collect()),
         toml::Value::Table(t) => Value::Object(t.iter().map(|(k, v)| (k.clone(), toml_to_json(v))).collect()),
     }
+}
+
+fn check_setup(setup: &RawSetup, dir: &Path, errors: &mut Vec<String>) {
+    if let Some(v) = &setup.python {
+        if v.is_empty() || !v.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) {
+            errors.push(format!("setup.python \"{v}\" must be a version like \"3.11\""));
+        }
+    }
+    for line in &setup.install {
+        if let Err(e) = split_args(line) {
+            errors.push(format!("setup.install \"{line}\": {e}"));
+        }
+    }
+    for (key, url) in [("repo", &setup.repo), ("license_url", &setup.license_url)] {
+        if url.as_ref().is_some_and(|u| !u.starts_with("https://")) {
+            errors.push(format!("setup.{key} must start with https://"));
+        }
+    }
+    let full_sha = |c: &String| c.len() == 40 && c.bytes().all(|b| b.is_ascii_hexdigit());
+    if setup.repo.is_some() && !setup.commit.as_ref().is_some_and(full_sha) {
+        errors.push("setup.repo needs setup.commit, the full 40-character commit to use".into());
+    }
+    if let Some(script) = &setup.post_install {
+        if !inside(Path::new(script)) || !script.ends_with(".py") || !dir.join(script).is_file() {
+            errors.push(format!("setup.post_install \"{script}\" must be a .py file inside the adapter folder"));
+        }
+    }
+}
+
+/// True for a relative path that stays inside its folder.
+fn inside(rel: &Path) -> bool {
+    rel.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
 fn parse_param(key: &str, raw: &toml::Value, errors: &mut Vec<String>) -> Option<ParamSpec> {
@@ -331,7 +390,7 @@ pub fn load_adapter(dir: &Path, source: AdapterSource) -> Result<Adapter, Vec<St
         }
         Some(run) => {
             let rel = Path::new(&run.entry);
-            if rel.is_absolute() || rel.components().any(|c| matches!(c, Component::ParentDir)) {
+            if !inside(rel) {
                 errors.push("run.entry must be a path inside the adapter folder".into());
             }
             let entry = dir.join(rel);
@@ -342,6 +401,7 @@ pub fn load_adapter(dir: &Path, source: AdapterSource) -> Result<Adapter, Vec<St
             (entry, run.args.clone(), runtime)
         }
     };
+    check_setup(&raw.setup, dir, &mut errors);
     let mut params = Vec::new();
     for (key, value) in &raw.params.0 {
         if let Some(p) = parse_param(key, value, &mut errors) {
@@ -377,6 +437,22 @@ pub fn load_adapter(dir: &Path, source: AdapterSource) -> Result<Adapter, Vec<St
 
 /// Why `adapter` can't run here, if it can't.
 pub fn unavailable_reason(adapter: &Adapter, machine: &MachineInfo, envs_root: &Path) -> Option<String> {
+    if let Some(reason) = machine_reason(adapter, machine) {
+        return Some(reason);
+    }
+    if !adapter.needs_env() {
+        return None;
+    }
+    match env_state(adapter, envs_root) {
+        EnvState::Ready => None,
+        EnvState::Missing => Some("Not installed yet. Press Install on the generator's Adapters page.".into()),
+        EnvState::Unfinished => Some("Its last install didn't finish. Press Install on the generator's Adapters page.".into()),
+        EnvState::Outdated => Some("It changed since it was installed. Press Reinstall on the generator's Adapters page.".into()),
+    }
+}
+
+/// What this machine lacks to run `adapter`, installed or not.
+pub fn machine_reason(adapter: &Adapter, machine: &MachineInfo) -> Option<String> {
     let req = &adapter.info.requirements;
     if !req.os.is_empty() && !req.os.iter().any(|o| o == &machine.os) {
         return Some(format!("Needs {} (this machine runs {})", req.os.join(" or "), machine.os));
@@ -392,16 +468,8 @@ pub fn unavailable_reason(adapter: &Adapter, machine: &MachineInfo, envs_root: &
             return Some(format!("Needs {min} GB of VRAM; the largest GPU here has {:.1} GB", machine.max_vram_gb()));
         }
     }
-    if adapter.runtime == Runtime::Python {
-        if adapter.needs_env() {
-            if !venv_python(&adapter.env_dir(envs_root)).is_file() {
-                return Some(
-                    "Its Python environment isn't installed yet (installing adapter environments arrives in Phase 2)".into(),
-                );
-            }
-        } else if machine.python.is_none() {
-            return Some(machine.python_note.clone().unwrap_or_else(|| "No Python 3.9+ found".into()));
-        }
+    if adapter.runtime == Runtime::Python && !adapter.needs_env() && machine.python.is_none() {
+        return Some(machine.python_note.clone().unwrap_or_else(|| "No Python 3.9+ found".into()));
     }
     None
 }
@@ -437,10 +505,12 @@ impl Registry {
                             info: Some(adapter.info.clone()),
                             errors: vec![],
                             notes: vec![],
+                            setup: adapter.needs_env().then(|| AdapterSetup::new(&adapter, machine, envs_root)),
                         };
                         if let Some(&old) = by_id.get(&adapter.info.id) {
                             if let Some(s) = statuses.iter_mut().find(|s| s.dir == adapters[old].dir.display().to_string()) {
                                 s.notes.push(format!("Replaced by the adapter with the same id in {}", dir.display()));
+                                s.setup = None; // the environment belongs to the adapter in use
                             }
                             adapters[old] = adapter;
                         } else {
@@ -455,6 +525,7 @@ impl Registry {
                         info: None,
                         errors,
                         notes: vec![],
+                        setup: None,
                     }),
                 }
             }
@@ -475,6 +546,15 @@ impl Registry {
     pub fn statuses(&self) -> Vec<AdapterStatus> {
         self.statuses.clone()
     }
+
+    /// Greys out an adapter for a reason that isn't on disk, e.g. an install in progress.
+    pub fn block(&mut self, id: &str, reason: &str) {
+        let infos = self.adapters.iter_mut().map(|a| &mut a.info).chain(self.statuses.iter_mut().filter_map(|s| s.info.as_mut()));
+        for info in infos.filter(|i| i.id == id) {
+            info.available = false;
+            info.unavailable_reason = Some(reason.to_string());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -490,6 +570,7 @@ mod tests {
             python: python.then(|| crate::machine::PythonInfo { path: "python3".into(), version: "3.11.0".into() }),
             python_note: (!python).then(|| "No Python 3.9+ found".into()),
             blender: None,
+            uv: None,
         }
     }
 
@@ -520,7 +601,7 @@ min_vram_gb = 6
 os = ["windows", "linux", "macos"]
 [setup]
 python = "3.10"
-install = ["pip install -r requirements.txt"]
+install = ["-r requirements.txt"]
 [run]
 entry = "run_adapter.py"
 [params]
@@ -547,7 +628,28 @@ alpha      = { type = "float", default = 0.5, min = 0, max = 1 }
         assert!(reason.contains("NVIDIA"), "{reason}");
         // GPU but env missing.
         let reason = unavailable_reason(&a, &machine(true, true), &root).unwrap();
-        assert!(reason.contains("environment"), "{reason}");
+        assert!(reason.contains("Not installed yet"), "{reason}");
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn setup_mistakes_are_reported() {
+        let root = temp_root();
+        let bad = GOOD.replace(
+            "install = [\"-r requirements.txt\"]",
+            r#"
+install = ['torch "unclosed']
+repo = "git@example.com:x/y.git"
+commit = "main"
+post_install = "../fetch.py"
+license_url = "http://example.com"
+"#,
+        );
+        let dir = write_adapter(&root, "demo", &bad.replace("python = \"3.10\"", "python = \"latest\""));
+        let all = load_adapter(&dir, AdapterSource::User).unwrap_err().join("\n");
+        for needle in ["setup.python", "unclosed", "setup.repo must start", "setup.license_url", "40-character commit", "setup.post_install"] {
+            assert!(all.contains(needle), "missing {needle:?} in:\n{all}");
+        }
         std::fs::remove_dir_all(root).ok();
     }
 

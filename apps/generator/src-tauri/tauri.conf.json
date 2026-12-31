@@ -32,9 +32,14 @@
     "category": "DeveloperTool",
     "shortDescription": "Runs 3D generation jobs for the meshbridge dev app",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/meshbridge-uv"],
     "resources": {
       "../../../adapters/mock/adapter.toml": "adapters/mock/adapter.toml",
       "../../../adapters/mock/run_adapter.py": "adapters/mock/run_adapter.py",
+      "../../../adapters/hunyuan3d-2mini/adapter.toml": "adapters/hunyuan3d-2mini/adapter.toml",
+      "../../../adapters/hunyuan3d-2mini/requirements.txt": "adapters/hunyuan3d-2mini/requirements.txt",
+      "../../../adapters/hunyuan3d-2mini/fetch_model.py": "adapters/hunyuan3d-2mini/fetch_model.py",
+      "../../../adapters/hunyuan3d-2mini/run_adapter.py": "adapters/hunyuan3d-2mini/run_adapter.py",
       "../../../adapters/postprocess-generic/adapter.toml": "adapters/postprocess-generic/adapter.toml",
       "../../../adapters/postprocess-generic/run_adapter.py": "adapters/postprocess-generic/run_adapter.py",
       "../../../adapters/postprocess-generic/meshtools.py": "adapters/postprocess-generic/meshtools.py"

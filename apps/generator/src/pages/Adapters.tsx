@@ -2,6 +2,7 @@ import { useState } from "react";
 import { formatBytes, STAGE_LABELS, type AdapterStatus, type GeneratorSnapshot } from "@meshbridge/shared";
 import { api, errorText } from "../api";
 import type { Notify } from "../App";
+import { needsPanel, SetupButtons, SetupPanel, type SetupPanelKind } from "./AdapterSetup";
 
 export function AdaptersPage({ snap, notify }: { snap: GeneratorSnapshot; notify: Notify }) {
   const [busy, setBusy] = useState(false);
@@ -89,7 +90,7 @@ export function AdaptersPage({ snap, notify }: { snap: GeneratorSnapshot; notify
 
       <div className="card flush">
         <div className="card-header">
-          <h2>Installed</h2>
+          <h2>All adapters</h2>
           <span className="sub">{snap.adapters.filter((a) => a.info?.available).length} ready</span>
         </div>
         <table className="table">
@@ -104,7 +105,7 @@ export function AdaptersPage({ snap, notify }: { snap: GeneratorSnapshot; notify
           </thead>
           <tbody>
             {sorted.map((a) => (
-              <AdapterRow key={a.dir} status={a} />
+              <AdapterRow key={a.dir} status={a} snap={snap} notify={notify} />
             ))}
           </tbody>
         </table>
@@ -118,8 +119,9 @@ function order(a: AdapterStatus): number {
   return a.info.available ? ["generate", "refine", "texture", "postprocess"].indexOf(a.info.kind) : 2 + 0.5;
 }
 
-function AdapterRow({ status }: { status: AdapterStatus }) {
+function AdapterRow({ status, snap, notify }: { status: AdapterStatus; snap: GeneratorSnapshot; notify: Notify }) {
   const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<SetupPanelKind>(null);
   const info = status.info;
   if (!info) {
     return (
@@ -139,6 +141,8 @@ function AdapterRow({ status }: { status: AdapterStatus }) {
       </tr>
     );
   }
+  const setup = status.setup;
+  const busy = (a: AdapterStatus) => a.setup?.state === "installing" || a.setup?.state === "removing";
   const req = info.requirements;
   const needs = [
     req.gpu === "cuda" ? "NVIDIA GPU (CUDA)" : req.gpu === "any" ? "GPU optional" : "CPU only",
@@ -174,8 +178,20 @@ function AdapterRow({ status }: { status: AdapterStatus }) {
               {n}
             </div>
           ))}
+          {setup && (
+            <div style={{ marginTop: 6 }}>
+              <SetupButtons info={info} setup={setup} otherBusy={snap.adapters.some((a) => a !== status && busy(a))} onOpen={setPanel} notify={notify} />
+            </div>
+          )}
         </td>
       </tr>
+      {setup && (panel || needsPanel(setup)) && (
+        <tr>
+          <td colSpan={5}>
+            <SetupPanel snap={snap} info={info} setup={setup} panel={panel} onClose={() => setPanel(null)} notify={notify} />
+          </td>
+        </tr>
+      )}
       {open && (
         <tr>
           <td colSpan={5}>

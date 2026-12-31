@@ -13,4 +13,8 @@ os: string, gpus: Array<GpuInfo>,
 /**
  * Why there are no GPU details, when there are none.
  */
-gpu_note: string | null, python: PythonInfo | null, python_note: string | null, blender: string | null, };
+gpu_note: string | null, python: PythonInfo | null, python_note: string | null, blender: string | null, 
+/**
+ * The uv program that installs adapter environments.
+ */
+uv: string | null, };

@@ -6,6 +6,6 @@ export type LogLine = { timestamp: number,
  */
 level: string, job_id: string | null, 
 /**
- * `generator`, `worker` or `stderr`.
+ * `generator`, `worker`, `stderr`, or `install:<adapter id>` while installing an adapter.
  */
 source: string, message: string, };
