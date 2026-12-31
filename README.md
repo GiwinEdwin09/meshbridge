@@ -29,7 +29,36 @@ Bundled adapters:
 code and weights are never part of this repo; the generator downloads them, after you accept
 the model's licence, into its own data folder.
 
-## Run both apps on one Mac
+## Install
+
+Put **meshbridge Generator** on the computer with the NVIDIA GPU, and **meshbridge** (the dev app) on
+the computer you work on. One computer can also run both.
+
+1. **Download.** There is no published release yet, so sign in to GitHub, open the latest green
+   [CI run](https://github.com/GiwinEdwin09/meshbridge/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess)
+   and scroll to **Artifacts**. Get `meshbridge-Windows`, `meshbridge-macOS` (Apple silicon) or
+   `meshbridge-Linux`; each has both apps. Files are kept for 90 days.
+2. **On the GPU computer**, install the generator, a recent NVIDIA driver and
+   [Python](https://www.python.org/downloads/) 3.9 or newer. For the Roblox step, also install
+   [Blender](https://www.blender.org/download/) 4.2 or newer.
+3. **On your own computer**, install the dev app.
+4. **Allow the apps.** They aren't code-signed, so each system objects the first time:
+   - Windows: **More info → Run anyway**. When the generator starts, allow it on **Private** networks.
+   - macOS: move the app to Applications, then run this in Terminal (for the generator, use
+     `meshbridge Generator.app`):
+     ```bash
+     xattr -dr com.apple.quarantine "/Applications/meshbridge.app"
+     ```
+   - Linux: `chmod +x` the AppImage, or install the `.deb`.
+5. **Pair them.** In the dev app, open **Generator** and enter the address and 6-digit code from the
+   generator's **Dashboard**.
+6. **Add a model.** On the generator's **Adapters** page, press **Install** next to *Hunyuan3D 2 mini*
+   (a 7 GB download that needs 10 GB of disk space). Then send a photo from the dev app's **New model** page.
+
+For a Windows generator with a Mac dev app, [docs/testing-windows.md](docs/testing-windows.md) goes
+through every step, with a test checklist and fixes for common problems.
+
+## Run both apps on one Mac, from source
 
 Needs Rust (stable), Node 24 with pnpm (`corepack enable`), Python 3.9+ (for the adapters) and the
 Xcode command-line tools.
@@ -65,24 +94,16 @@ pnpm dev:dev
 A generator without a window (for servers): `cargo run -p meshbridge-generator-core --bin
 meshbridge-headless`.
 
-## Get a Windows (or Linux) build
+## Builds and releases
 
 Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): tests on macOS,
-Windows and Ubuntu, then builds both apps on all three. On GitHub open **Actions → CI →** the
-latest run **→ Artifacts** and download `meshbridge-Windows` (`.msi` and NSIS `-setup.exe` for
-both apps). `meshbridge-Linux` has `.AppImage`/`.deb`, `meshbridge-macOS` has `.dmg`. You can also
-start a run by hand with **Run workflow**.
+Windows and Ubuntu, then builds both apps on all three: `.msi` and NSIS `-setup.exe` for Windows,
+`.dmg` for macOS, `.AppImage` and `.deb` for Linux. You can also start a run by hand with **Run
+workflow**.
 
 Pushing a tag such as `v0.1.0` runs [release.yml](.github/workflows/release.yml), which attaches
-all installers to a draft GitHub release.
-
-**Generator on a Windows PC, dev app on the Mac:** follow
-[docs/testing-windows.md](docs/testing-windows.md) (install, firewall, pairing over the LAN, and a
-test checklist including cancel and failure).
-
-Builds are unsigned: on Windows click **More info → Run anyway**; on macOS right-click → **Open**.
-On Windows, allow the generator through the firewall on private networks when asked. Details in
-[docs/cross-platform.md](docs/cross-platform.md).
+all installers to a draft GitHub release. Builds aren't code-signed, see
+[docs/cross-platform.md](docs/cross-platform.md#builds-and-unsigned-apps).
 
 ## Develop
 

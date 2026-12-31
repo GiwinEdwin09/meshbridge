@@ -2,8 +2,9 @@
 
 The usual setup: the **generator** runs on a Windows PC with an NVIDIA GPU, and the **dev app**
 runs on a Mac on the same network (or the same Tailscale network). This page takes you from a
-fresh Windows PC to a finished, cancelled and failed job. Phase 1 has only the `mock` model, which
-runs on the CPU; the GPU charts still show the real card.
+fresh Windows PC to a finished, cancelled and failed job. The checklist uses the `mock` model, which
+runs on the CPU; the GPU charts still show the real card. For a real model, see
+[Testing Hunyuan3D 2 mini](../adapters/hunyuan3d-2mini/TESTING.md).
 
 ## 1. Get the installers
 
@@ -66,8 +67,9 @@ Mac has `192.168.1.30` and the PC `192.168.4.20` because each is on a different 
 
 ## 5. Pair the dev app
 
-1. Open the dev app on the Mac (from the `.dmg`: right-click → **Open** the first time, since it's
-   unsigned; or `pnpm dev:dev` from source).
+1. Open the dev app on the Mac. From the `.dmg`: move it to Applications, then run
+   `xattr -dr com.apple.quarantine "/Applications/meshbridge.app"` in Terminal once, because macOS
+   blocks downloaded apps that aren't signed. From source: `pnpm dev:dev`.
 2. **Generator** page → address `192.168.1.20` (add `:port` only if you changed it) and the
    pairing code → **Pair and connect**.
 3. macOS asks once whether meshbridge may find devices on your local network: **Allow**. (When the

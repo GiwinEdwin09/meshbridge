@@ -186,8 +186,10 @@ CI (`.github/workflows/ci.yml`) tests and builds on `macos-latest`, `windows-lat
 
 The builds are **not code-signed**:
 
-- **macOS:** Gatekeeper says the app "can't be opened". Right-click the app → **Open** → Open, or
-  run `xattr -dr com.apple.quarantine "/Applications/meshbridge.app"`. See the keychain note above.
+- **macOS:** Gatekeeper refuses a downloaded app. Move it to Applications and run
+  `xattr -dr com.apple.quarantine "/Applications/meshbridge.app"`. Right-click → **Open** no longer
+  works on recent macOS, and *Open Anyway* in System Settings can't be relied on, because the bundle's
+  signature is incomplete (`codesign --verify` fails). See the keychain note above.
 - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info** → **Run anyway**.
 - **Linux:** `chmod +x` the AppImage.
 
