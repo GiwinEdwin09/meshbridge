@@ -1,6 +1,7 @@
 {
   "name": "meshbridge",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build:ui": "pnpm --filter @meshbridge/generator-app --filter @meshbridge/dev-app build",

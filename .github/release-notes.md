@@ -25,5 +25,5 @@ apps and add a model.
 
 ## Not tested yet
 
-- The Roblox step on Windows and Linux.
-- Hunyuan3D 2 mini on Linux.
+- Hunyuan3D 2 mini and the Roblox step on Linux.
+- Importing a finished model into Roblox Studio.
