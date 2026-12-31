@@ -6,6 +6,7 @@ export type * from "./AdapterSetup";
 export type * from "./AdapterSource";
 export type * from "./AdapterStatus";
 export type * from "./ApiError";
+export type * from "./BlenderInfo";
 export type * from "./ClientBody";
 export type * from "./ClientMessage";
 export type * from "./ConnectedClient";

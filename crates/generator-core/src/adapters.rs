@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::install::{env_state, split_args, AdapterSetup, EnvState};
-use crate::machine::MachineInfo;
+use crate::machine::{major_minor, MachineInfo};
 
 pub const MANIFEST_FILE: &str = "adapter.toml";
 
@@ -69,11 +69,19 @@ pub struct RawSetup {
     pub license_note: Option<String>,
 }
 
+impl RawSetup {
+    fn has_steps(&self) -> bool {
+        !self.install.is_empty() || self.repo.is_some() || self.post_install.is_some()
+    }
+}
+
 #[derive(Deserialize, Debug)]
 struct RawRun {
     entry: String,
     #[serde(default)]
     args: Vec<String>,
+    /// Runs the entry inside Blender, this version or newer, e.g. `4.2`.
+    blender: Option<String>,
 }
 
 /// `[params]` in document order (TOML tables are unordered maps by default).
@@ -107,6 +115,8 @@ impl<'de> Deserialize<'de> for OrderedParams {
 pub enum Runtime {
     /// A `.py` entry run by the adapter's venv Python, or the host Python for stdlib-only adapters.
     Python,
+    /// A `.py` entry run inside Blender, by Blender's own Python.
+    Blender { min: (u32, u32) },
     /// Any other entry is executed directly.
     Executable,
 }
@@ -125,8 +135,7 @@ pub struct Adapter {
 impl Adapter {
     /// Python adapters with setup steps run in their own uv-managed environment.
     pub fn needs_env(&self) -> bool {
-        let s = &self.setup;
-        self.runtime == Runtime::Python && (!s.install.is_empty() || s.repo.is_some() || s.post_install.is_some())
+        self.runtime == Runtime::Python && self.setup.has_steps()
     }
 
     /// Where this adapter's virtual environment lives (short names for Windows path limits).
@@ -397,7 +406,24 @@ pub fn load_adapter(dir: &Path, source: AdapterSource) -> Result<Adapter, Vec<St
             if !entry.is_file() {
                 errors.push(format!("run.entry \"{}\" does not exist", run.entry));
             }
-            let runtime = if run.entry.to_ascii_lowercase().ends_with(".py") { Runtime::Python } else { Runtime::Executable };
+            let is_python = run.entry.to_ascii_lowercase().ends_with(".py");
+            let runtime = match &run.blender {
+                Some(v) => {
+                    let min = major_minor(v).unwrap_or_else(|| {
+                        errors.push(format!("run.blender \"{v}\" must be a version like \"4.2\""));
+                        (0, 0)
+                    });
+                    if !is_python {
+                        errors.push("run.blender needs a .py entry".into());
+                    }
+                    if raw.setup.has_steps() {
+                        errors.push("run.blender can't be used with [setup]: the entry runs with Blender's own Python".into());
+                    }
+                    Runtime::Blender { min }
+                }
+                None if is_python => Runtime::Python,
+                None => Runtime::Executable,
+            };
             (entry, run.args.clone(), runtime)
         }
     };
@@ -470,6 +496,15 @@ pub fn machine_reason(adapter: &Adapter, machine: &MachineInfo) -> Option<String
     }
     if adapter.runtime == Runtime::Python && !adapter.needs_env() && machine.python.is_none() {
         return Some(machine.python_note.clone().unwrap_or_else(|| "No Python 3.9+ found".into()));
+    }
+    if let Runtime::Blender { min } = adapter.runtime {
+        let Some(blender) = &machine.blender else {
+            let note = machine.blender_note.as_deref().unwrap_or("No Blender found.");
+            return Some(format!("Needs Blender {}.{} or newer. {note}", min.0, min.1));
+        };
+        if major_minor(&blender.version).is_none_or(|v| v < min) {
+            return Some(format!("Needs Blender {}.{} or newer; this machine has {}", min.0, min.1, blender.version));
+        }
     }
     None
 }
@@ -570,6 +605,7 @@ mod tests {
             python: python.then(|| crate::machine::PythonInfo { path: "python3".into(), version: "3.11.0".into() }),
             python_note: (!python).then(|| "No Python 3.9+ found".into()),
             blender: None,
+            blender_note: Some("No Blender found.".into()),
             uv: None,
         }
     }
@@ -653,6 +689,48 @@ license_url = "http://example.com"
         std::fs::remove_dir_all(root).ok();
     }
 
+    const IN_BLENDER: &str = r#"
+id = "shrink"
+kind = "postprocess"
+inputs = ["mesh"]
+outputs = ["glb"]
+[run]
+entry = "run_adapter.py"
+blender = "4.2"
+"#;
+
+    #[test]
+    fn blender_adapters_need_a_recent_blender() {
+        let root = temp_root();
+        let dir = write_adapter(&root, "shrink", IN_BLENDER);
+        let a = load_adapter(&dir, AdapterSource::User).unwrap();
+        assert_eq!(a.runtime, Runtime::Blender { min: (4, 2) });
+        // Blender brings its own Python, so this machine doesn't need one.
+        let mut m = machine(false, false);
+        let reason = unavailable_reason(&a, &m, &root).unwrap();
+        assert!(reason.contains("Blender 4.2 or newer") && reason.contains("No Blender found"), "{reason}");
+
+        for (version, ok) in [("3.6.9", false), ("4.1.0", false), ("4.2.0", true), ("5.0.1", true), ("10.0.0", true)] {
+            m.blender = Some(crate::machine::BlenderInfo { path: "blender".into(), version: version.into() });
+            let reason = unavailable_reason(&a, &m, &root);
+            assert_eq!(reason.is_none(), ok, "{version}: {reason:?}");
+            assert!(reason.is_none_or(|r| r.contains(version)), "{version}");
+        }
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn blender_mistakes_are_reported() {
+        let root = temp_root();
+        let bad = IN_BLENDER.replace("\"4.2\"", "\"newest\"") + "[setup]\ninstall = [\"numpy\"]\n";
+        let dir = write_adapter(&root, "shrink", &bad.replace("run_adapter.py", "run_adapter.sh"));
+        let all = load_adapter(&dir, AdapterSource::User).unwrap_err().join("\n");
+        for needle in ["run.blender \"newest\"", "needs a .py entry", "can't be used with [setup]"] {
+            assert!(all.contains(needle), "missing {needle:?} in:\n{all}");
+        }
+        std::fs::remove_dir_all(root).ok();
+    }
+
     #[test]
     fn reports_clear_errors() {
         let root = temp_root();
@@ -706,6 +784,9 @@ c = { type = "colour", default = 1 }
         assert_eq!(mock.info.kind, StageKind::Generate);
         let pp = reg.get("postprocess-generic").expect("postprocess-generic is valid");
         assert_eq!(pp.info.kind, StageKind::Postprocess);
+        let roblox = reg.get("postprocess-roblox").expect("postprocess-roblox is valid");
+        assert_eq!(roblox.runtime, Runtime::Blender { min: (4, 2) });
+        assert!(!roblox.info.available, "greyed out without Blender");
         assert!(reg.statuses().iter().all(|s| s.errors.is_empty()), "{:?}", reg.statuses());
 
         // Without Python, stdlib adapters are greyed out with the reason.

@@ -24,7 +24,7 @@ pub struct GeneratorSettings {
     pub keep_awake: bool,
     /// Override for the Python used to run stdlib-only adapters. Auto-detected when empty.
     pub python_path: Option<String>,
-    /// Override for Blender (used by the Roblox post-process in Phase 2). Auto-detected when empty.
+    /// Override for Blender (used by adapters that run inside it, e.g. postprocess-roblox). Auto-detected when empty.
     pub blender_path: Option<String>,
     /// Override for the data folder (queue database, job files). Takes effect after a restart.
     pub data_dir: Option<String>,

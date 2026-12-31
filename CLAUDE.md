@@ -5,8 +5,8 @@ Two-machine image-to-3D app. The **dev app** (any OS, usually a Mac) sends jobs 
 queues jobs, runs any installed model through plugin **adapters**, streams progress and machine
 stats, and sends the finished model files back.
 
-Status: **Phase 2, first part**: uv environments with the install UI, and `hunyuan3d-2mini`. Do not
-start the rest of Phase 2 (postprocess-roblox, comfyui, textures) or Phases 3–4 until the user asks.
+Status: **Phase 2, in part**: uv environments with the install UI, `hunyuan3d-2mini` and
+`postprocess-roblox`. Do not start the rest of Phase 2 (comfyui, textures) or Phases 3–4 until the user asks.
 Phases: 1 MVP · 2 uv envs + install UI, hunyuan3d-2mini, postprocess-roblox, comfyui ·
 3 Roblox Studio plugin + Open Cloud · 4 mDNS discovery, Tailscale guide, multi-user.
 
@@ -21,6 +21,7 @@ apps/dev/               Tauri 2 app: src-tauri (Rust shell) + src (React UI)
 packages/shared/        generated TS types, theme CSS, shared TS helpers (params, formatting)
 adapters/mock/          pure-stdlib Python fake model; powers tests and CI
 adapters/postprocess-generic/  stdlib Python GLB cleanup + GLB/OBJ export
+adapters/postprocess-roblox/  runs inside Blender: fewer triangles, baked textures, size in studs
 adapters/hunyuan3d-2mini/  image to untextured GLB on an NVIDIA GPU (glue only; model is downloaded)
 docs/                   protocol.md, adapter-spec.md, cross-platform.md, testing-windows.md
 .github/workflows/      ci.yml (tests + builds on 3 OSes), release.yml (tauri-action)
@@ -89,6 +90,8 @@ cargo run -p meshbridge-generator-core --bin meshbridge-headless   # generator w
   files over 1 MB). Pin versions, commits and SHA-256s, and put the model's licence in `[setup]`.
 - An environment is ready only when its marker file matches (`crates/generator-core/src/install.rs`).
 - Adapters that cannot run on this machine are shown greyed out with the reason, never hidden.
+- `[run] blender = "4.2"` runs the entry inside Blender. CI has no Blender, so run
+  `adapters/postprocess-roblox/test_adapter.py` locally after changing that adapter.
 - With no post-process stage, the output is the raw file the last adapter produced.
 - `hunyuan3d-2mini` cannot run on the Mac: mark it "untested here" and keep its
   TESTING.md accurate for the user's RTX 2070 8 GB machine (low-VRAM, shape-only defaults).

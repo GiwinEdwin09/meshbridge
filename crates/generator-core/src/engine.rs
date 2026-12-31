@@ -788,6 +788,16 @@ impl Engine {
                 args.push(adapter.entry.clone().into_os_string());
                 python
             }
+            Runtime::Blender { .. } => {
+                let m = self.machine();
+                let blender = m.blender.ok_or_else(|| JobEnd::Failed(m.blender_note.unwrap_or_else(|| "No Blender found".into())))?;
+                // No window, the user's own settings and add-ons left out, and an uncaught Python
+                // error ends in a failure. Blender ignores everything after `--`; the script reads it.
+                args.extend(["--background", "--factory-startup", "--python-exit-code", "1", "--python"].map(std::ffi::OsString::from));
+                args.push(adapter.entry.clone().into_os_string());
+                args.push("--".into());
+                PathBuf::from(blender.path)
+            }
             Runtime::Executable => adapter.entry.clone(),
         };
         let mut env = vec![

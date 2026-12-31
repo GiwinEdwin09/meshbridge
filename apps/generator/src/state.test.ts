@@ -39,7 +39,7 @@ function snapshot(): GeneratorSnapshot {
       blender_path: null,
       data_dir: null,
     },
-    machine: { os: "windows", gpus: [], gpu_note: null, python: null, python_note: null, blender: null, uv: null },
+    machine: { os: "windows", gpus: [], gpu_note: null, python: null, python_note: null, blender: null, blender_note: null, uv: null },
     jobs: [job("a"), job("b", { position: 1 })],
     adapters: [],
     adapter_folders: { bundled: null, user: "/u" },

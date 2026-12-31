@@ -33,7 +33,7 @@ keep_awake: boolean,
  */
 python_path: string | null, 
 /**
- * Override for Blender (used by the Roblox post-process in Phase 2). Auto-detected when empty.
+ * Override for Blender (used by adapters that run inside it, e.g. postprocess-roblox). Auto-detected when empty.
  */
 blender_path: string | null, 
 /**

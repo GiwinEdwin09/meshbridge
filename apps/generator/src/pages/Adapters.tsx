@@ -83,7 +83,15 @@ export function AdaptersPage({ snap, notify }: { snap: GeneratorSnapshot; notify
               )}
             </dd>
             <dt>Blender</dt>
-            <dd>{m.blender ? <span className="mono small">{m.blender}</span> : <span className="faint">Not found (only needed by some post-process adapters)</span>}</dd>
+            <dd>
+              {m.blender ? (
+                <>
+                  {m.blender.version} <span className="mono small faint">{m.blender.path}</span>
+                </>
+              ) : (
+                <span className="faint">{m.blender_note ?? "Not found"} Only some adapters need it.</span>
+              )}
+            </dd>
           </dl>
         </div>
       </div>

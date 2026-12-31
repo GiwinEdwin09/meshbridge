@@ -24,6 +24,9 @@ only need **meshbridge Generator** (either installer).
 - **Python 3.9 or newer** from [python.org](https://www.python.org/downloads/windows/). The default
   install includes the `py` launcher, which the generator finds; ticking *Add python.exe to PATH*
   also helps. The Microsoft Store `python` placeholder is not a real Python.
+- **Blender 4.2 or newer**, only for the **Roblox** post-process, from
+  [blender.org](https://www.blender.org/download/). Use the installer (`.msi`): the generator finds
+  Blender in its usual folder. For the portable `.zip`, set **Blender** in **Settings**.
 - **WebView2:** already on Windows 11. On Windows 10 the installer downloads it if missing.
 - **Network profile:** the PC's network should be **Private** (Settings → Network & internet →
   your Wi-Fi or Ethernet → *Network profile type*). Windows blocks incoming connections on
@@ -88,7 +91,8 @@ Run these from the Mac's **New model** page and watch both apps.
 | 4 | Set **Fail at step** to 5 and send. | The job ends *Failed* with the adapter's message in both apps. |
 | 5 | Quit the generator while the dev app is open, then start it again. | The dev app shows *Reconnecting…*, then reconnects on its own and the queue and history are still there. |
 | 6 | Generator **Settings → Revoke all** (click twice). | The dev app stops retrying and its **Generator** page says *The generator no longer accepts this app*; a fresh code pairs it again. |
-| 7 | Optional: leave a long job running (Steps 200, delay 500). | The PC doesn't go to sleep while it runs (**Keep the computer awake while jobs run** in Settings). |
+| 7 | With Blender installed (press **Rescan** on **Adapters** if the generator was already open): **Post-process → Roblox** with defaults, on any model. | The Adapters page shows Blender's version and *Roblox* says **ready**. The job passes through *load*, *reduce*, *textures* and *export*; the generator's **Log** then gives the triangles (10,000 at most) and the size in studs. The mock model is small enough already, so it keeps its shape and skips *reduce* and *textures*. |
+| 8 | Optional: leave a long job running (Steps 200, delay 500). | The PC doesn't go to sleep while it runs (**Keep the computer awake while jobs run** in Settings). |
 
 PowerShell check for step 3 (run it before and after cancelling):
 
@@ -110,6 +114,8 @@ worker in a Job Object and closes the whole tree.
   dashboard shows now.
 - **Mock adapter greyed out:** its reason is shown on the Adapters page; usually Python wasn't
   found. Set the path in Settings, then **Rescan**.
+- **Roblox is greyed out:** the reason is shown on the Adapters page: Blender wasn't found or is older
+  than 4.2. Install it or set its path in Settings, then **Rescan**.
 - **An adapter's install failed:** the reason and the log are shown under the adapter. Press
   **Install** again; finished downloads are kept.
 - **GPU stats unavailable on an NVIDIA PC:** update or reinstall the NVIDIA driver (it provides

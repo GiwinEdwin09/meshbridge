@@ -97,7 +97,7 @@ export function SettingsPage({ snap, notify }: { snap: GeneratorSnapshot; notify
         </div>
         <div className="form-grid" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
           <PathField label="Python for adapters" placeholder="Detected automatically" value={form.python_path} onChange={(v) => set("python_path", optional(v))} onBrowse={() => pick("python_path", false)} help={snap.machine.python ? `Now using ${snap.machine.python.path} (${snap.machine.python.version})` : (snap.machine.python_note ?? undefined)} />
-          <PathField label="Blender" placeholder="Detected automatically" value={form.blender_path} onChange={(v) => set("blender_path", optional(v))} onBrowse={() => pick("blender_path", false)} help={snap.machine.blender ? `Found: ${snap.machine.blender}` : "Not found. Only needed by some post-process adapters."} />
+          <PathField label="Blender" placeholder="Detected automatically" value={form.blender_path} onChange={(v) => set("blender_path", optional(v))} onBrowse={() => pick("blender_path", false)} help={snap.machine.blender ? `Found: ${snap.machine.blender.path} (${snap.machine.blender.version})` : `${snap.machine.blender_note ?? "Not found."} Only some adapters need it.`} />
           <PathField label="Data folder (queue and job files)" placeholder={snap.data_dir} value={form.data_dir} onChange={(v) => set("data_dir", optional(v))} onBrowse={() => pick("data_dir", true)} help="Takes effect after restarting the app." />
         </div>
         {error && <div className="banner err">{error}</div>}

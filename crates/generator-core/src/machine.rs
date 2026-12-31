@@ -22,6 +22,14 @@ pub struct PythonInfo {
     pub version: String,
 }
 
+#[derive(Serialize, Deserialize, TS, Debug, Clone, PartialEq)]
+#[ts(export)]
+pub struct BlenderInfo {
+    pub path: String,
+    /// e.g. `5.2.0`
+    pub version: String,
+}
+
 /// A summary of this machine, shown in the generator UI and used to check adapter requirements.
 #[derive(Serialize, Deserialize, TS, Debug, Clone, PartialEq)]
 #[ts(export)]
@@ -33,7 +41,9 @@ pub struct MachineInfo {
     pub gpu_note: Option<String>,
     pub python: Option<PythonInfo>,
     pub python_note: Option<String>,
-    pub blender: Option<String>,
+    pub blender: Option<BlenderInfo>,
+    /// Why there is no Blender, when there is none.
+    pub blender_note: Option<String>,
     /// The uv program that installs adapter environments.
     pub uv: Option<String>,
 }
@@ -61,18 +71,25 @@ pub async fn detect(python_override: Option<&str>, blender_override: Option<&str
     let (gpus, gpu_note) = tokio::task::spawn_blocking(crate::stats::probe_gpus)
         .await
         .unwrap_or_else(|_| (vec![], Some("GPU detection crashed".into())));
-    let (python, python_note) = match detect_python(python_override).await {
-        Ok(p) => (Some(p), None),
-        Err(e) => (None, Some(e)),
-    };
+    let (python, blender) = tokio::join!(detect_python(python_override), detect_blender(blender_override));
+    let (python, python_note) = split(python);
+    let (blender, blender_note) = split(blender);
     MachineInfo {
         os: os_name().to_string(),
         gpus,
         gpu_note,
         python,
         python_note,
-        blender: detect_blender(blender_override).map(|p| p.display().to_string()),
+        blender,
+        blender_note,
         uv: detect_uv(bundled_uv).map(|p| p.display().to_string()),
+    }
+}
+
+fn split<T>(found: Result<T, String>) -> (Option<T>, Option<String>) {
+    match found {
+        Ok(v) => (Some(v), None),
+        Err(note) => (None, Some(note)),
     }
 }
 
@@ -135,12 +152,42 @@ pub async fn detect_python(override_path: Option<&str>) -> Result<PythonInfo, St
     Err(format!("No Python 3.9+ found ({}). Install Python or set its path in Settings.", problems.join("; ")))
 }
 
-/// Blender: settings override, then PATH, then the usual install folders.
-pub fn detect_blender(override_path: Option<&str>) -> Option<PathBuf> {
-    if let Some(p) = override_path.filter(|p| !p.trim().is_empty()) {
-        let p = PathBuf::from(p.trim());
-        return p.is_file().then_some(p);
-    }
+/// Finds Blender and asks it for its version.
+pub async fn detect_blender(override_path: Option<&str>) -> Result<BlenderInfo, String> {
+    let path = match override_path.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) if Path::new(p).is_file() => PathBuf::from(p),
+        Some(p) => return Err(format!("There is no Blender at {p}. Check its path in Settings.")),
+        None => find_blender().ok_or("No Blender found. Install it from blender.org, or set its path in Settings.")?,
+    };
+    let mut cmd = tokio::process::Command::new(&path);
+    cmd.arg("--version").stdin(std::process::Stdio::null()).kill_on_drop(true);
+    hide_console(&mut cmd);
+    // The first start after installing can be slow while a virus scanner looks at it.
+    let out = match tokio::time::timeout(Duration::from_secs(30), cmd.output()).await {
+        Ok(Ok(out)) => out,
+        Ok(Err(e)) => return Err(format!("Couldn't start {}: {e}", path.display())),
+        Err(_) => return Err(format!("{} didn't answer in time. Press Rescan to try again.", path.display())),
+    };
+    let version = blender_version(&String::from_utf8_lossy(&out.stdout))
+        .ok_or_else(|| format!("{} didn't say which version it is", path.display()))?;
+    Ok(BlenderInfo { path: path.display().to_string(), version })
+}
+
+/// `Blender 5.2.0 LTS` → `5.2.0`
+fn blender_version(output: &str) -> Option<String> {
+    let line = output.lines().find_map(|l| l.trim().strip_prefix("Blender "))?;
+    let version = line.split_whitespace().next()?;
+    major_minor(version).map(|_| version.to_string())
+}
+
+/// `5.2` or `5.2.0` → `(5, 2)`
+pub fn major_minor(version: &str) -> Option<(u32, u32)> {
+    let mut parts = version.split('.').map(|p| p.parse().ok());
+    Some((parts.next()??, parts.next()??))
+}
+
+/// Blender on PATH, else in the usual install folders.
+fn find_blender() -> Option<PathBuf> {
     let exe = if cfg!(windows) { "blender.exe" } else { "blender" };
     if let Some(found) = find_on_path(exe) {
         return Some(found);
@@ -192,5 +239,27 @@ pub fn venv_python(venv: &Path) -> PathBuf {
         venv.join("Scripts").join("python.exe")
     } else {
         venv.join("bin").join("python")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_blender_versions() {
+        assert_eq!(blender_version("Blender 5.2.0 LTS\r\n\tbuild date: 2026-07-14\r\n").as_deref(), Some("5.2.0"));
+        assert_eq!(blender_version("a warning\nBlender 4.2.1\n").as_deref(), Some("4.2.1"));
+        assert_eq!(blender_version("Blender quit"), None);
+        assert_eq!(major_minor("4.2"), Some((4, 2)));
+        assert_eq!(major_minor("10.0.1"), Some((10, 0)));
+        assert_eq!(major_minor("5"), None);
+        assert_eq!(major_minor("four.two"), None);
+    }
+
+    #[tokio::test]
+    async fn a_wrong_blender_path_says_so() {
+        let err = detect_blender(Some("/no/such/blender")).await.unwrap_err();
+        assert!(err.contains("/no/such/blender"), "{err}");
     }
 }
