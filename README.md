@@ -136,3 +136,8 @@ pnpm build:ui              # both frontends, and uv for the generator (needed be
 
 App icons are drawn by `scripts/make_icons.py`; regenerate the sizes with
 `pnpm tauri icon src-tauri/app-icon.png -o src-tauri/icons` in each app folder.
+
+## Licence
+
+[MIT](LICENSE), for the code in this repository. Models have their own licences, which the generator
+shows before it downloads anything.

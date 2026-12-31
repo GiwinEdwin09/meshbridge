@@ -4,6 +4,7 @@ description = "Generator side of meshbridge: queue, server, adapter registry, wo
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [[bin]]
