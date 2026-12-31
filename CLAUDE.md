@@ -26,6 +26,7 @@ adapters/hunyuan3d-2mini/  image to untextured GLB on an NVIDIA GPU (glue only; 
 docs/                   protocol.md, adapter-spec.md, cross-platform.md, testing-windows.md
 .github/workflows/      ci.yml (tests + builds on 3 OSes), release.yml (tauri-action)
 scripts/fetch-uv.mjs    downloads the pinned uv sidecar (part of the generator's `pnpm build`)
+scripts/make-notices.mjs  writes the licence notices that ship with each app (part of `pnpm build`)
 scripts/make_icons.py   draws the app icons (stdlib PNG); then `pnpm tauri icon` per app
 ```
 
@@ -33,7 +34,7 @@ scripts/make_icons.py   draws the app icons (stdlib PNG); then `pnpm tauri icon`
 
 ```bash
 pnpm install                                   # JS deps for all workspaces
-pnpm build:ui                                  # build both frontends, fetch uv (needed before cargo builds the apps)
+pnpm build:ui                                  # build both frontends, licence notices, fetch uv (needed before cargo builds the apps)
 cargo test --workspace                         # Rust tests (one installs a tiny adapter: needs network); also regenerates packages/shared/src/generated
 pnpm test                                      # frontend tests (vitest)
 pnpm dev:generator                             # run the generator app (Tauri dev)

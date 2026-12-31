@@ -122,7 +122,7 @@ pnpm typecheck && pnpm test
 python adapters/postprocess-generic/test_postprocess.py
 python adapters/hunyuan3d-2mini/test_adapter.py
 python adapters/postprocess-roblox/test_adapter.py   # skipped without Blender, so CI doesn't run them
-pnpm build:ui              # both frontends, and uv for the generator (needed before cargo builds or tests the workspace)
+pnpm build:ui              # both frontends, licence notices, and uv for the generator (needed before cargo builds or tests the workspace)
 ```
 
 - [docs/protocol.md](docs/protocol.md): messages and HTTP endpoints.

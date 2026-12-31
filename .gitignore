@@ -10,6 +10,8 @@ coverage/
 
 # Downloaded by scripts/fetch-uv.mjs.
 apps/generator/src-tauri/binaries/
+# Written by scripts/make-notices.mjs.
+apps/*/src-tauri/notices/
 
 # Models are downloaded into the generator's data folder, never kept in the repo.
 *.safetensors

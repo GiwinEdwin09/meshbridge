@@ -184,6 +184,12 @@ CI (`.github/workflows/ci.yml`) tests and builds on `macos-latest`, `windows-lat
 `.AppImage` and `.deb` (Linux), uploaded as workflow artifacts. `release.yml` builds the same and
 attaches them to a draft GitHub release when a `v*` tag is pushed.
 
+Both apps contain `THIRD-PARTY-NOTICES.txt`, the licence notices of the open-source code inside them.
+On macOS it is in `Contents/Resources` in the app; on Windows it is in the install folder.
+`scripts/make-notices.mjs` writes it for the target platform during `pnpm build`, from the crates and
+npm packages that go into the app. The build fails when a new dependency has no licence text it can
+find; add the text to the script then.
+
 The builds are **not signed by a registered developer**:
 
 - **macOS:** the first time, Gatekeeper blocks a downloaded app. Move it to Applications, try to open
