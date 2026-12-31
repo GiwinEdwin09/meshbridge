@@ -75,7 +75,8 @@ pub struct Generator {
 }
 
 impl Generator {
-    pub async fn start(opts: GeneratorOptions) -> anyhow::Result<Arc<Self>> {
+    pub async fn start(mut opts: GeneratorOptions) -> anyhow::Result<Arc<Self>> {
+        opts.bundled_adapters = opts.bundled_adapters.map(util::plain_path);
         let settings = match &opts.settings {
             Some(s) => s.clone(),
             None => GeneratorSettings::load(&opts.settings_path),

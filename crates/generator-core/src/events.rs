@@ -59,7 +59,7 @@ pub struct ServerStatus {
     /// Socket addresses the server listens on.
     pub listening: Vec<String>,
     pub port: u16,
-    /// Addresses a dev app on the network can use (best guess), e.g. `192.168.1.20`.
+    /// Addresses a dev app can use (best guess): LAN, e.g. `192.168.1.20`, then Tailscale if it's running.
     pub lan_addresses: Vec<String>,
     /// Why the server isn't running, if it isn't.
     pub error: Option<String>,

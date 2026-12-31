@@ -111,28 +111,39 @@ pub async fn start(engine: Arc<Engine>, host: Option<IpAddr>, port: u16) -> std:
     Ok(ServerHandle { addrs, stop, tasks })
 }
 
-/// Best-guess addresses other machines can reach us on (no packets are sent).
+/// Best-guess addresses other machines can reach us on (no packets are sent): the LAN IPv4 address,
+/// the Tailscale one if Tailscale is running, then IPv6.
 pub fn lan_addresses() -> Vec<String> {
-    let mut out = Vec::new();
-    if let Ok(s) = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) {
-        if s.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).is_ok() {
-            if let Ok(a) = s.local_addr() {
-                if !a.ip().is_unspecified() {
-                    out.push(a.ip().to_string());
-                }
-            }
-        }
-    }
-    if let Ok(s) = std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)) {
-        if s.connect(("2001:db8::1", 9)).is_ok() {
-            if let Ok(a) = s.local_addr() {
-                if !a.ip().is_unspecified() {
-                    out.push(a.ip().to_string());
-                }
-            }
+    address_list(
+        source_address(Ipv4Addr::UNSPECIFIED.into(), Ipv4Addr::new(192, 0, 2, 1).into()),
+        // Tailscale's own service address, which is routed into the tailnet only while it runs.
+        source_address(Ipv4Addr::UNSPECIFIED.into(), Ipv4Addr::new(100, 100, 100, 100).into()),
+        source_address(Ipv6Addr::UNSPECIFIED.into(), Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).into()),
+    )
+}
+
+/// The address this machine would use to reach `target`. Connecting a UDP socket only looks up the route.
+fn source_address(any: IpAddr, target: IpAddr) -> Option<IpAddr> {
+    let s = std::net::UdpSocket::bind((any, 0)).ok()?;
+    s.connect((target, 9)).ok()?;
+    s.local_addr().ok().map(|a| a.ip()).filter(|ip| !ip.is_unspecified())
+}
+
+fn address_list(lan: Option<IpAddr>, tailnet: Option<IpAddr>, v6: Option<IpAddr>) -> Vec<String> {
+    // Without Tailscale, the tailnet lookup only finds the default route's address again.
+    let tailnet = tailnet.filter(is_tailscale);
+    let mut out: Vec<String> = Vec::new();
+    for ip in [lan, tailnet, v6].into_iter().flatten().map(|ip| ip.to_string()) {
+        if !out.contains(&ip) {
+            out.push(ip);
         }
     }
     out
+}
+
+/// Tailscale gives every machine an IPv4 address in 100.64.0.0/10.
+fn is_tailscale(ip: &IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(v4) if v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 64)
 }
 
 // ------------------------------------------------------------ middleware
@@ -320,5 +331,47 @@ async fn put_upload(State(engine): State<Arc<Engine>>, Path(id): Path<String>, h
             api_error(StatusCode::BAD_REQUEST, ErrorCode::BadRequest, "Checksum mismatch: the upload was corrupted, send it again")
         }
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, ErrorCode::Internal, e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ip(s: &str) -> Option<IpAddr> {
+        Some(s.parse().unwrap())
+    }
+
+    #[test]
+    fn lists_the_tailscale_address_after_the_lan_one() {
+        assert_eq!(
+            address_list(ip("192.168.4.20"), ip("100.101.102.103"), ip("2001:db8::5")),
+            ["192.168.4.20", "100.101.102.103", "2001:db8::5"]
+        );
+        // An exit node sends everything through Tailscale: one address, once.
+        assert_eq!(address_list(ip("100.101.102.103"), ip("100.101.102.103"), None), ["100.101.102.103"]);
+        assert_eq!(address_list(None, ip("100.101.102.103"), None), ["100.101.102.103"]);
+    }
+
+    #[test]
+    fn without_tailscale_only_the_lan_address_is_listed() {
+        assert_eq!(address_list(ip("192.168.4.20"), ip("192.168.4.20"), None), ["192.168.4.20"]);
+        // A second network card can own the route; it still isn't a Tailscale address.
+        assert_eq!(address_list(ip("192.168.4.20"), ip("10.0.0.7"), None), ["192.168.4.20"]);
+        assert!(address_list(None, None, None).is_empty());
+    }
+
+    #[test]
+    fn tailscale_range() {
+        for (addr, expected) in [
+            ("100.63.255.255", false),
+            ("100.64.0.0", true),
+            ("100.127.255.255", true),
+            ("100.128.0.0", false),
+            ("192.168.1.20", false),
+            ("fd7a:115c:a1e0::1", false),
+        ] {
+            assert_eq!(is_tailscale(&addr.parse().unwrap()), expected, "{addr}");
+        }
     }
 }

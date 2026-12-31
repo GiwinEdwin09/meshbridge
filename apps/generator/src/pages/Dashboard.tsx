@@ -3,6 +3,7 @@ import {
   formatBytes,
   formatTime,
   isActive,
+  isTailscaleAddress,
   isTerminal,
   JobSummary,
   moveInQueue,
@@ -112,8 +113,11 @@ function JobActions({ job, jobs, run }: { job: JobInfo; jobs: JobInfo[]; run: (p
 
 function ConnectionCard({ snap }: { snap: GeneratorSnapshot }) {
   const port = snap.server.port;
-  const addresses = snap.server.lan_addresses.filter((a) => !a.includes(":"));
+  const v4 = snap.server.lan_addresses.filter((a) => !a.includes(":"));
+  const lan = v4.filter((a) => !isTailscaleAddress(a));
+  const tailscale = v4.filter(isTailscaleAddress);
   const v6 = snap.server.lan_addresses.filter((a) => a.includes(":"));
+  const row = (a: string) => <div key={a}>{port === 47800 ? a : `${a}:${port}`}</div>;
   return (
     <div className="card">
       <div className="card-header">
@@ -124,9 +128,13 @@ function ConnectionCard({ snap }: { snap: GeneratorSnapshot }) {
       <p className="muted small">In the dev app, enter this machine's address and the pairing code.</p>
       <dl className="kv">
         <dt>Address</dt>
-        <dd className="mono">
-          {addresses.length > 0 ? addresses.map((a) => <div key={a}>{port === 47800 ? a : `${a}:${port}`}</div>) : "–"}
-        </dd>
+        <dd className="mono">{lan.length > 0 ? lan.map(row) : "–"}</dd>
+        {tailscale.length > 0 && (
+          <>
+            <dt>Tailscale</dt>
+            <dd className="mono">{tailscale.map(row)}</dd>
+          </>
+        )}
         {v6.length > 0 && (
           <>
             <dt>IPv6</dt>

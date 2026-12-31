@@ -59,6 +59,12 @@ export function shortHash(hash: string, keep = 6): string {
   return hash.length <= keep * 2 + 1 ? hash : `${hash.slice(0, keep)}…${hash.slice(-4)}`;
 }
 
+/** Tailscale gives every machine an IPv4 address in 100.64.0.0/10. */
+export function isTailscaleAddress(address: string): boolean {
+  const m = /^100\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(address);
+  return m !== null && Number(m[1]) >= 64 && Number(m[1]) <= 127;
+}
+
 /** Last path component, for either separator. */
 export function baseName(path: string): string {
   const parts = path.split(/[\\/]/);

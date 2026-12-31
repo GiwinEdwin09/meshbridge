@@ -1,6 +1,6 @@
 //! Small helpers: ids, hashing, random tokens, file names.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
@@ -77,6 +77,25 @@ pub fn constant_time_eq(a: &str, b: &str) -> bool {
         return false;
     }
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// On Windows, `\\?\C:\x` as plain `C:\x`. Tauri's path resolver and `canonicalize` return that form,
+/// but it looks broken in the UI and some tools that adapters run can't open it. Long paths keep the
+/// prefix (they need it), and so does anything that isn't on a drive letter.
+pub fn plain_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        // Windows' classic limit is 260; leave room for files inside a folder.
+        const LONGEST_PLAIN: usize = 200;
+        let on_drive = matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::VerbatimDisk(_)));
+        if let Some(plain) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            if on_drive && plain.encode_utf16().count() <= LONGEST_PLAIN {
+                return PathBuf::from(plain);
+            }
+        }
+    }
+    path
 }
 
 /// Lower-case ASCII extension of a file name (without the dot), if it is short and alphanumeric.
@@ -159,6 +178,28 @@ mod tests {
         assert!(s.len() <= 120 && s.ends_with(".png"), "{s}");
         assert_eq!(safe_extension("A.PNG").as_deref(), Some("png"));
         assert_eq!(safe_extension("noext"), None);
+    }
+
+    #[test]
+    fn plain_paths_still_point_to_the_same_folder() {
+        let dir = std::env::temp_dir().join(format!("mb plain ü {}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let canon = dir.canonicalize().unwrap();
+        let plain = plain_path(canon.clone());
+        assert!(!plain.to_string_lossy().starts_with(r"\\?\"), "{}", plain.display());
+        assert_eq!(plain.canonicalize().unwrap(), canon);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn plain_paths_keep_a_needed_prefix() {
+        let plain = |s: &str| plain_path(PathBuf::from(s)).to_string_lossy().into_owned();
+        assert_eq!(plain(r"\\?\C:\Users\Zoë\meshbridge Generator\adapters"), r"C:\Users\Zoë\meshbridge Generator\adapters");
+        assert_eq!(plain(r"D:\already plain"), r"D:\already plain");
+        assert_eq!(plain(r"\\?\UNC\server\share\x"), r"\\?\UNC\server\share\x");
+        let long = format!(r"\\?\C:\{}", "a".repeat(300));
+        assert_eq!(plain(&long), long);
     }
 
     #[tokio::test]

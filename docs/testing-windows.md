@@ -39,6 +39,7 @@ only need **meshbridge Generator** (either installer).
      firewall* → enable **meshbridge Generator** for Private.
 3. Check the **Dashboard**:
    - *Connect a dev app* lists the PC's LAN address (e.g. `192.168.1.20`) and says *listening*.
+     If Tailscale was running when the generator started, its address (`100.x.y.z`) is listed too.
    - *Pairing code* shows 6 digits. A code is single-use and lasts 10 minutes (the app shows a new
      one when it expires; **New code** makes one now).
    - *This machine* shows your GPU (e.g. RTX 2070), and the GPU charts show load, VRAM and
@@ -57,7 +58,8 @@ curl http://192.168.1.20:47800/health
 
 It should print JSON with `"ok":true` and the generator's name. If it times out, it's the
 network or the firewall (step 2 and 3), not the apps. With Tailscale, use the PC's Tailscale
-address (`100.x.y.z`) instead.
+address (`100.x.y.z`) instead. You need it when the two machines are on different networks, e.g. the
+Mac has `192.168.1.30` and the PC `192.168.4.20` because each is on a different router.
 
 ## 5. Pair the dev app
 
@@ -80,7 +82,7 @@ Run these from the Mac's **New model** page and watch both apps.
 
 | # | Do this | Expect |
 |---|---|---|
-| 1 | Choose or drop an image, keep **Mock generator** with defaults, **Send to generator**. | The dev app's **Queue** and the generator's **Queue** both show stages and progress live. After a few seconds the job is *Done*, the dev app saves it and opens a 3D preview in **Results** with the file's SHA-256. |
+| 1 | Choose or drop an image, keep **Mock generator** with defaults, **Send to generator**. | The dev app's **Queue** and the generator's **Queue** both show stages and progress live. After a few seconds the job is *Done*, and the dev app saves it. **View** opens it in **Results** with a 3D preview and the file's SHA-256. |
 | 2 | Same, with **Post-process → Generic cleanup**, format OBJ. | The job passes through *postprocessing*; Results lists `model.obj` and `model.mtl` and previews them. |
 | 3 | Set **Delay per step (ms)** to 500, send, and press **Cancel** halfway. | The job ends *Cancelled* in both apps within a few seconds. In PowerShell on the PC, the check below lists no `run_adapter.py` or `import time` process (the mock's worker and the helper it starts). |
 | 4 | Set **Fail at step** to 5 and send. | The job ends *Failed* with the adapter's message in both apps. |
@@ -101,7 +103,8 @@ worker in a Job Object and closes the whole tree.
 ## 7. If something doesn't work
 
 - **Dev app can't connect, `curl` times out:** network profile is Public, the firewall rule is
-  missing or only for Public networks, or the PC is on a different network or VPN. A changed port
+  missing or only for Public networks, or the PC is on a different network or VPN (use the Tailscale
+  address, see step 4). A changed port
   (generator **Settings → Port**) needs its own firewall permission and `:port` in the address.
 - **"Wrong or expired pairing code":** codes are single-use and last 10 minutes. Use the one the
   dashboard shows now.
