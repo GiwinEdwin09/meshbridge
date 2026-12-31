@@ -79,14 +79,15 @@ job must stop all of them:
 
 ## Python and Blender detection
 
-- For adapters without their own environment. Python 3.9+: a path set in the generator's settings wins. Otherwise Windows tries `py -3`,
+- Python 3.9+, for adapters without their own environment: a path set in the generator's settings wins. Otherwise Windows tries `py -3`,
   `python`, `python3`; macOS/Linux try `python3`, `python`. On macOS also
   `/opt/homebrew/bin/python3` and `/usr/local/bin/python3`, because apps started from Finder get a
   minimal `PATH` without Homebrew. Each candidate must answer a version probe within 15 s; the
   Adapters page shows what was found or why nothing was.
-- Blender (needed by the Roblox post-process, planned): settings path, then `PATH`, then
+- Blender, for adapters that run inside it (the Roblox post-process): settings path, then `PATH`, then
   `/Applications/Blender.app` (macOS) or the newest `C:\Program Files\Blender Foundation\Blender *`
-  (Windows).
+  (Windows). It must answer `--version` within 30 s. The Adapters page shows its version, or why it
+  can't be used. After installing or updating Blender press **Rescan**.
 
 ## GPU stats (NVML)
 

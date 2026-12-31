@@ -87,6 +87,8 @@ jobs:
         run: |
           python adapters/postprocess-generic/test_postprocess.py
           python adapters/hunyuan3d-2mini/test_adapter.py
+          # Skipped here: the runners have no Blender.
+          python adapters/postprocess-roblox/test_adapter.py
 
   build:
     name: Build apps (${{ matrix.os }})

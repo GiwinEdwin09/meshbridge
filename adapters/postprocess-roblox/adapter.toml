@@ -1,0 +1,22 @@
+# Makes a model small enough for Roblox. Runs inside Blender, which has everything it needs.
+id = "postprocess-roblox"
+name = "Roblox"
+version = "0.1.0"
+kind = "postprocess"
+description = "Gets a model ready for Roblox: fewer triangles, one material, a size in studs. The detail it removes is kept in the textures. Needs Blender on the generator."
+inputs = ["mesh"]
+outputs = ["glb"]
+
+[requirements]
+gpu = "none"
+
+[run]
+entry = "run_adapter.py"
+blender = "4.2"
+
+[params]
+max_triangles = { type = "int",  default = 10000, min = 100, max = 20000, step = 100, label = "Most triangles", help = "Roblox allows 20000 per mesh. Fewer run better, which matters if you place many copies." }
+texture_size  = { type = "enum", options = [256, 512, 1024, 2048], default = 1024, label = "Texture size", help = "In pixels. Roblox suggests 256 for small things, 512 for medium ones and 1024 for large ones." }
+bake_detail   = { type = "bool", default = true, label = "Keep detail in the texture", help = "Stores the lost surface detail in a normal map, so the model still looks detailed." }
+fill_holes    = { type = "bool", default = true, label = "Fill small holes" }
+size_studs    = { type = "float", default = 10.0, min = 0, max = 2048, step = 1, label = "Longest side (studs)", help = "A Roblox character is about 5 studs tall. 0 keeps the size it has." }

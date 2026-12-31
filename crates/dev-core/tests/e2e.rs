@@ -398,6 +398,47 @@ async fn postprocess_stage_exports_obj() {
     env.shutdown().await;
 }
 
+/// Only where Blender is installed, so not in CI; generator-core's `blender` test covers how it is started.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn roblox_stage_runs_in_blender() {
+    let mut env = Env::start().await;
+    let Some(blender) = env.generator.engine().machine().blender else {
+        eprintln!("skipped: no Blender here");
+        return env.shutdown().await;
+    };
+    let roblox = env.generator.engine().adapters().into_iter().find(|a| a.id == "postprocess-roblox").unwrap();
+    assert!(roblox.available, "{blender:?}: {:?}", roblox.unavailable_reason);
+    env.pair().await;
+
+    let image = env.write_png("würfel.png");
+    let stages = vec![
+        mock_stage(json!({ "steps": 1, "step_ms": 0, "shape": "cube" })),
+        StageSpec {
+            kind: StageKind::Postprocess,
+            adapter_id: "postprocess-roblox".into(),
+            params: params(json!({ "size_studs": 7 })),
+        },
+    ];
+    let job = env.dev.submit(image_job(&image, stages)).await.unwrap();
+    let record = loop {
+        match env.wait_for(|e| matches!(e, DevEvent::Job { .. } | DevEvent::Result { .. })).await {
+            DevEvent::Job { job: j } if j.id == job.id && j.state == JobState::Failed => panic!("job failed: {:?}", j.error),
+            DevEvent::Result { record } if record.job_id == job.id => break record,
+            _ => {}
+        }
+    };
+    assert_eq!(record.files.len(), 1);
+    let glb = std::fs::read(&record.files[0].path).unwrap();
+    let length = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+    let gltf: Value = serde_json::from_slice(&glb[20..20 + length]).unwrap();
+    let positions = gltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"].as_u64().unwrap() as usize;
+    let bounds = &gltf["accessors"][positions];
+    let height = bounds["max"][1].as_f64().unwrap() - bounds["min"][1].as_f64().unwrap();
+    assert!((height - 7.0).abs() < 1e-3, "{height} studs");
+
+    env.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn reconnects_and_resyncs_after_generator_restart() {
     // A fixed free port so the restarted generator comes back at the same address.

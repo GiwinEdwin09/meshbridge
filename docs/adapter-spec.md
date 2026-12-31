@@ -7,15 +7,15 @@ reports progress as JSON lines on stdout, and writes its result files to an outp
 
 Adapters live in two places, both shown on the generator's **Adapters** page:
 
-- **Bundled**: shipped inside the app (`adapters/` in this repo): `mock`, `postprocess-generic` and
-  `hunyuan3d-2mini`. Bundled or not, an adapter only contains the glue: model code and weights are
+- **Bundled**: shipped inside the app (`adapters/` in this repo): `mock`, `postprocess-generic`,
+  `postprocess-roblox` and `hunyuan3d-2mini`. Bundled or not, an adapter only contains the glue: model code and weights are
   downloaded when you install it and never belong in this repo.
 - **User**: `<generator data folder>/adapters/<any-folder-name>/`. Drop a folder there and press
   **Rescan**. A user adapter with the same `id` as a bundled one replaces it.
 
 Folders whose manifest is invalid are listed with the exact errors. Adapters that are valid but
-can't run on this machine (no CUDA, wrong OS, not enough VRAM, no Python, environment not
-installed) are shown **greyed out with the reason**, never hidden, and the dev app shows them
+can't run on this machine (no CUDA, wrong OS, not enough VRAM, no Python, no Blender, environment
+not installed) are shown **greyed out with the reason**, never hidden, and the dev app shows them
 disabled in its model picker with the same reason.
 
 ## `adapter.toml`
@@ -46,6 +46,7 @@ license_url = "https://…"
 [run]
 entry = "run_adapter.py"         # required: path inside the adapter folder
 args = []                        # optional extra arguments placed before --job
+# blender = "4.2"                # optional: run the entry inside Blender, this version or newer
 
 [params]                         # optional; shown as a form in the dev app, in this order
 steps      = { type = "int",   default = 30, min = 5, max = 50, label = "Steps" }
@@ -64,6 +65,11 @@ and fills in defaults for missing ones, so a worker always receives a complete `
 environment when `[setup]` has `install`, `repo` or `post_install`, otherwise the generator's
 Python 3.9+ (standard-library-only adapters such as `mock` need nothing else). Any other entry is
 executed directly, so an adapter can also be a compiled program.
+
+**Inside Blender.** With `blender = "4.2"` the entry (a `.py` file) runs in Blender's own Python, with
+`bpy` and NumPy available. It needs no other Python on the machine and can't be combined with
+`[setup]`. The adapter is greyed out unless the generator finds that version of Blender or a newer
+one. `adapters/postprocess-roblox` is a complete example.
 
 ## `[setup]`: the adapter's own environment
 
@@ -111,6 +117,12 @@ For each stage of a job the generator writes `job.json` and runs:
 
 ```
 <python> <adapter>/run_adapter.py [args…] --job <job_dir>/s<N>/job.json
+```
+
+or, for an adapter that runs inside Blender:
+
+```
+<blender> --background --factory-startup --python-exit-code 1 --python <adapter>/run_adapter.py -- [args…] --job <job_dir>/s<N>/job.json
 ```
 
 - **Working directory:** the adapter folder.
@@ -191,6 +203,9 @@ When the user cancels a running job the generator, in this order:
 
 A well-behaved worker watches stdin and the signal, stops at the next step, cleans up its own
 child processes and exits. Exit code doesn't matter after a cancel.
+
+Inside Blender one operator can take longer than the grace period and can't be interrupted, so
+`postprocess-roblox` ends the process from the thread that watches stdin (`os._exit`).
 
 **Child processes:** start them normally (don't detach them, don't use `start_new_session` /
 `DETACHED_PROCESS` / `CREATE_BREAKAWAY_FROM_JOB`) so they stay in the worker's group and are

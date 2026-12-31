@@ -42,7 +42,9 @@
       "../../../adapters/hunyuan3d-2mini/run_adapter.py": "adapters/hunyuan3d-2mini/run_adapter.py",
       "../../../adapters/postprocess-generic/adapter.toml": "adapters/postprocess-generic/adapter.toml",
       "../../../adapters/postprocess-generic/run_adapter.py": "adapters/postprocess-generic/run_adapter.py",
-      "../../../adapters/postprocess-generic/meshtools.py": "adapters/postprocess-generic/meshtools.py"
+      "../../../adapters/postprocess-generic/meshtools.py": "adapters/postprocess-generic/meshtools.py",
+      "../../../adapters/postprocess-roblox/adapter.toml": "adapters/postprocess-roblox/adapter.toml",
+      "../../../adapters/postprocess-roblox/run_adapter.py": "adapters/postprocess-roblox/run_adapter.py"
     },
     "windows": {
       "webviewInstallMode": { "type": "embedBootstrapper" }

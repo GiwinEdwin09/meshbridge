@@ -20,6 +20,9 @@ Bundled adapters:
   with an NVIDIA GPU (made for 8 GB of VRAM). Press **Install** on the generator's **Adapters** page.
 - `mock` fakes a model (realistic stages, a real GLB), so everything can be tried without a GPU.
 - `postprocess-generic` cleans up and exports GLB/OBJ.
+- `postprocess-roblox` gets a model ready for Roblox: at most 20,000 triangles (10,000 by default),
+  one material and a size in studs, with the removed detail kept in textures. It needs
+  [Blender](https://www.blender.org/download/) 4.2 or newer on the generator.
 
 **Any other model** can be added as an adapter: a folder with a manifest and a small script, see
 [docs/adapter-spec.md](docs/adapter-spec.md). The apps know nothing about specific models. Model
@@ -88,6 +91,7 @@ cargo test --workspace     # Rust tests, incl. end-to-end with the mock adapter;
 pnpm typecheck && pnpm test
 python adapters/postprocess-generic/test_postprocess.py
 python adapters/hunyuan3d-2mini/test_adapter.py
+python adapters/postprocess-roblox/test_adapter.py   # skipped without Blender, so CI doesn't run them
 pnpm build:ui              # both frontends, and uv for the generator (needed before cargo builds or tests the workspace)
 ```
 
