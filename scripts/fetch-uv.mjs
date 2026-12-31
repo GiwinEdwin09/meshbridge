@@ -9,6 +9,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { triple } from "./target.mjs";
 
 const VERSION = "0.14.0";
 const SHA256 = {
@@ -20,14 +21,6 @@ const SHA256 = {
   "x86_64-unknown-linux-gnu": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9",
 };
 
-function hostTriple() {
-  const arch = { x64: "x86_64", arm64: "aarch64" }[process.arch];
-  const os = { win32: "pc-windows-msvc", darwin: "apple-darwin", linux: "unknown-linux-gnu" }[process.platform];
-  return `${arch}-${os}`;
-}
-
-// Tauri sets the variable when it runs beforeBuildCommand, so cross-builds get the right one.
-const triple = process.env.TAURI_ENV_TARGET_TRIPLE || hostTriple();
 const sha256 = SHA256[triple];
 if (!sha256) throw new Error(`No pinned uv build for ${triple}. Known: ${Object.keys(SHA256).join(", ")}`);
 

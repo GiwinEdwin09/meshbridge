@@ -140,6 +140,25 @@ jobs:
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict --verbose=2 target/release/bundle/macos/*.app
 
+      # An AppImage also contains Linux system libraries, and has to carry their notices too.
+      - name: Check that the installers contain the licence notices
+        shell: bash
+        run: |
+          notices=THIRD-PARTY-NOTICES.txt
+          cd target/release/bundle
+          case "$RUNNER_OS" in
+            macOS) ls -l macos/*.app/Contents/Resources/$notices ;;
+            Windows) for f in nsis/*.exe; do 7z l "$f" | grep $notices; done ;;
+            Linux)
+              for f in deb/*.deb; do dpkg-deb -c "$f" | grep $notices; done
+              for f in "$PWD"/appimage/*.AppImage; do
+                dir=$(mktemp -d)
+                (cd "$dir" && "$f" --appimage-extract > /dev/null)
+                find "$dir" -name $notices | grep .
+                echo "Notices of system libraries: $(find "$dir" -path '*/share/doc/*' -name copyright | wc -l)"
+              done ;;
+          esac
+
       - uses: actions/upload-artifact@v4
         with:
           name: meshbridge-${{ runner.os }}
