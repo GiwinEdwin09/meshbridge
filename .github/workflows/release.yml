@@ -1,5 +1,6 @@
 # Push a tag like v0.1.0 to build both apps on all three platforms and attach the installers to a
-# draft GitHub release. Builds are unsigned (see docs/cross-platform.md).
+# draft GitHub release. Nobody else sees the draft until you publish it. The steps are in README.md
+# ("Builds and releases"); the text of the release is in .github/release-notes.md.
 name: Release
 
 on:
@@ -9,9 +10,45 @@ on:
 permissions:
   contents: write
 
+env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.ref_name }}
+
 jobs:
-  release:
-    name: Release (${{ matrix.os }}, ${{ matrix.app }})
+  # One job creates the draft: six builds starting together could each create their own.
+  draft:
+    name: Create the draft
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the apps have the tag's version
+        run: |
+          for file in apps/*/src-tauri/tauri.conf.json; do
+            version=$(jq -r .version "$file")
+            if [ "v$version" != "$TAG" ]; then
+              echo "::error file=$file::The app's version is $version, but the tag is $TAG"
+              exit 1
+            fi
+          done
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # When the workflow is run again, the draft is already there.
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is already published"
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --draft --verify-tag --title "meshbridge $TAG" --notes-file .github/release-notes.md
+          fi
+
+  build:
+    name: Build (${{ matrix.os }}, ${{ matrix.app }})
+    needs: draft
     strategy:
       fail-fast: false
       matrix:
@@ -40,14 +77,41 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
+      # Without a tag or release id this only builds, as in ci.yml.
       - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/${{ matrix.app }}
           tauriScript: pnpm tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: meshbridge ${{ github.ref_name }}
-          releaseBody: Unsigned builds. See docs/cross-platform.md for how to open them on macOS and Windows.
-          releaseDraft: true
-          prerelease: false
+
+      - name: Check the Mac app's signature
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 target/release/bundle/macos/*.app
+
+      - name: Add the installers to the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          mkdir installers
+          for file in target/release/bundle/{dmg/*.dmg,msi/*.msi,nsis/*.exe,appimage/*.AppImage,deb/*.deb}; do
+            name=$(basename "$file")
+            cp "$file" "installers/${name// /-}"
+          done
+          gh release upload "$TAG" installers/* --clobber
+
+  check:
+    name: Check the draft
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Count the installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort | tee names
+          # .dmg, .msi, .exe, .AppImage and .deb for each app
+          if [ "$(wc -l < names)" -ne 10 ]; then
+            echo "::error::Expected 10 installers"
+            exit 1
+          fi
