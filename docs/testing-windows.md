@@ -8,15 +8,15 @@ runs on the CPU; the GPU charts still show the real card. For a real model, see
 
 ## 1. Get the installers
 
-Every push to `main` runs CI, which builds both apps on Windows, macOS and Linux.
+Download them from the [latest release](https://github.com/GiwinEdwin09/meshbridge/releases/latest):
 
-1. On GitHub, open **Actions → CI**, click the latest green run and scroll to **Artifacts**.
-2. Download `meshbridge-Windows` (on the PC) and, unless you run the dev app from source on the
-   Mac, `meshbridge-macOS`. Artifacts are kept for 90 days; **Run workflow** on the CI page
-   builds a fresh set.
+- **On the PC:** `meshbridge-Generator_…_x64-setup.exe`. The `.msi` works too; you need only one.
+- **On the Mac:** `meshbridge_…_aarch64.dmg`, unless you run the dev app from source.
 
-`meshbridge-Windows` holds both apps, each as an `.msi` and an NSIS `-setup.exe`. On the PC you
-only need **meshbridge Generator** (either installer).
+To test a change that isn't released yet, use the installers CI builds for every push to `main`. Sign
+in to GitHub, open **Actions → CI**, click the latest green run and scroll to **Artifacts**:
+`meshbridge-Windows` and `meshbridge-macOS` each hold both apps. They are kept for 90 days; **Run
+workflow** on the CI page builds a fresh set.
 
 ## 2. Prepare the Windows PC
 

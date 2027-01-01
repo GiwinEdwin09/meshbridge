@@ -126,10 +126,15 @@ jobs:
         with:
           projectPath: apps/generator
           tauriScript: pnpm tauri
-      # Tauri empties bundle/dmg before writing a .dmg, so the dev app's build would delete this one.
-      - name: Keep the generator's .dmg
-        if: runner.os == 'macOS'
-        run: mv target/release/bundle/dmg target/release/bundle/dmg-generator
+      # Tauri empties bundle/dmg and bundle/appimage before it writes to them, so the dev app's build
+      # would delete the generator's file.
+      - name: Keep the generator's .dmg and .AppImage
+        if: runner.os != 'Windows'
+        run: |
+          cd target/release/bundle
+          for dir in dmg appimage; do
+            if [ -d "$dir" ]; then mv "$dir" "$dir-generator"; fi
+          done
       - name: Build dev app
         uses: tauri-apps/tauri-action@v0
         with:
@@ -151,7 +156,7 @@ jobs:
             Windows) for f in nsis/*.exe; do 7z l "$f" | grep $notices; done ;;
             Linux)
               for f in deb/*.deb; do dpkg-deb -c "$f" | grep $notices; done
-              for f in "$PWD"/appimage/*.AppImage; do
+              for f in "$PWD"/appimage*/*.AppImage; do
                 dir=$(mktemp -d)
                 (cd "$dir" && "$f" --appimage-extract > /dev/null)
                 find "$dir" -name $notices | grep .
@@ -167,5 +172,5 @@ jobs:
             target/release/bundle/dmg*/*.dmg
             target/release/bundle/msi/*.msi
             target/release/bundle/nsis/*.exe
-            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage*/*.AppImage
             target/release/bundle/deb/*.deb
