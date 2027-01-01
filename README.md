@@ -34,10 +34,9 @@ the model's licence, into its own data folder.
 Put **meshbridge Generator** on the computer with the NVIDIA GPU, and **meshbridge** (the dev app) on
 the computer you work on. One computer can also run both.
 
-1. **Download.** There is no published release yet, so sign in to GitHub, open the latest green
-   [CI run](https://github.com/GiwinEdwin09/meshbridge/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess)
-   and scroll to **Artifacts**. Get `meshbridge-Windows`, `meshbridge-macOS` (Apple silicon) or
-   `meshbridge-Linux`; each has both apps. Files are kept for 90 days.
+1. **Download** the installers from the
+   [latest release](https://github.com/GiwinEdwin09/meshbridge/releases/latest). Its notes show which
+   file each computer needs. The Mac apps are for Apple silicon.
 2. **On the GPU computer**, install the generator, a recent NVIDIA driver and
    [Python](https://www.python.org/downloads/) 3.9 or newer. For the Roblox step, also install
    [Blender](https://www.blender.org/download/) 4.2 or newer.
@@ -100,14 +99,15 @@ meshbridge-headless`.
 Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml): tests on macOS,
 Windows and Ubuntu, then builds both apps on all three: `.msi` and NSIS `-setup.exe` for Windows,
 `.dmg` for macOS, `.AppImage` and `.deb` for Linux. You can also start a run by hand with **Run
-workflow**.
+workflow**. The installers are under **Artifacts** on the run's page for 90 days, if you are signed in
+to GitHub.
 
 To make a release:
 
 1. Set the new version in `Cargo.toml` and both `apps/*/src-tauri/tauri.conf.json`, run `cargo check`
    (it updates `Cargo.lock`), and update [.github/release-notes.md](.github/release-notes.md).
-2. Once CI is green on `main`, tag that commit and push the tag:
-   `git tag v0.1.0 && git push origin v0.1.0`.
+2. Once CI is green on `main`, tag that commit and push the tag, for example
+   `git tag v0.2.0 && git push origin v0.2.0`.
 3. [release.yml](.github/workflows/release.yml) builds all ten installers and attaches them to a
    **draft** release, which only you can see. Check it on GitHub and press **Publish release**.
 
